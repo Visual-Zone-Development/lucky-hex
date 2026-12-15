@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "lucky-hex",
   "name": "Lucky Hex",
-  "description": "Spin three glossy gems at a time to match colours, steer lucky 7s into your biggest clusters and ride the tumbles into free spins that keep on paying. A hex puzzle dressed as a slot machine: chase the jackpot in Classic, or beat rising targets as a High Roller.",
-  "version": "0.2.0",
+  "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 for the jackpot and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
+  "version": "0.3.0",
   "whatsNew": {
+    "0.3.0": "Lucky Hex is now one simple game: twenty-five spins, win as much as you can. Lucky 7s pay seven times, a ring round a 7 wins the jackpot and three stars start free spins. Everything else is gone. There is a new emerald table look, and How to play on the title screen and in the pause menu.",
     "0.2.0": "Classic is now a planning game: six colours, big clusters pay far more than small ones, and only clusters of five or more and rings win credits back. Hold a gem to protect a set-up. High Roller has betting: Bet One, Two or Max lights paylines that multiply each other, Bet Max can win the jackpot and makes Scatters pay anywhere, and you can cash out or let a surplus ride. Rings one gem short now pulse.",
     "0.1.0": "The first playable version: Classic and High Roller, with 7s, Wilds, BARs, paylines, nudges, free spins and a jackpot."
   },
@@ -50,24 +51,6 @@
       "gamepad": "B",
       "keyboard": "Backspace",
       "touch": "The Spins button"
-    },
-    {
-      "action": "Nudge a reel",
-      "gamepad": "Y",
-      "keyboard": "F",
-      "touch": "The Nudge button"
-    },
-    {
-      "action": "Hold a gem (Classic)",
-      "gamepad": "X",
-      "keyboard": "Shift",
-      "touch": "The Hold button"
-    },
-    {
-      "action": "Change the bet (High Roller)",
-      "gamepad": "X",
-      "keyboard": "Shift",
-      "touch": "The Bet button"
     }
   ]
 }
