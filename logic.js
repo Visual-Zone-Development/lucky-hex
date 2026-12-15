@@ -4,8 +4,8 @@
 //
 // The whole game: a fixed number of spins. Spin three gems that meet; three or more of a colour
 // that touch pay, bigger clusters much more. A cluster with a 7 pays seven times. Six of a
-// colour in a ring round a 7 wins the jackpot, multiplied by a spin of the ring as a wheel, and
-// starts golden spins. Three stars start free spins.
+// colour in a ring round a 7 wins the jackpot: golden spins start, and the pot is paid when they
+// end. Three stars start free spins.
 
 export const COLS = 9
 export const ROWS = 8
@@ -24,9 +24,7 @@ export const TUNING = {
   tumbleEvery: 2, // tumbles per +1 of the chain multiplier
   jackpotSeed: 25000,
   jackpotFeed: 0.2, // share of every payout added to the jackpot
-  // A jackpot spins the ring as a wheel: one of its six gems is picked, and the pot pays that many times over.
-  jackpotWheel: [2, 3, 2, 5, 2, 10],
-  goldenSpins: 5, // free spins a jackpot also gives
+  goldenSpins: 5, // free spins a jackpot starts; the pot is paid when they end
   jackpotSpins: 5, // and spins added to the ones you have left
   goldenMult: 7, // what every win in them is multiplied by
   starsNeed: 3,
@@ -253,8 +251,7 @@ function resolve(s, steps) {
   let payout = 0
   let tiles = 0
   let tumble = 0
-  let jackpotPaid = 0
-  const wheels = [] // one per jackpot: { index, mult, pot, color }
+  let jackpots = 0
   let stars = 0
   for (;;) {
     const wins = findWins(s.board)
@@ -276,11 +273,8 @@ function resolve(s, steps) {
       // A ring whose gems are all in a cluster already was paid as that cluster.
       if (ring.cells.some(([c, r]) => !clear.has(key(c, r)))) pay(ring.cells, true)
       if (s.board[ring.center[0]][ring.center[1]].s === 'seven') {
-        const index = s.rng.int(TUNING.jackpotWheel.length)
-        const wheel = { index, mult: TUNING.jackpotWheel[index], pot: s.jackpot, color: s.board[ring.cells[0][0]][ring.cells[0][1]].c }
-        wheels.push(wheel)
-        jackpotPaid += wheel.pot * wheel.mult
-        s.jackpot = TUNING.jackpotSeed
+        // Won, but not paid yet: the pot keeps growing through the golden spins and pays when they end.
+        jackpots++
         s.stats.jackpots++
         clear.set(key(ring.center[0], ring.center[1]), ring.center)
         groups.push({ cells: [ring.center], color: -1, payout: 0, jackpot: true, sevens: 0 })
@@ -312,12 +306,12 @@ function resolve(s, steps) {
     }
     steps.push({ type: 'fall', moves, spawns })
   }
-  return { payout, tiles, tumble, jackpotPaid, wheels, stars }
+  return { payout, tiles, tumble, jackpots, stars }
 }
 
 /** What a finished spin pays and changes. */
 function settle(s, steps, res) {
-  const total = res.payout + res.jackpotPaid
+  const total = res.payout
   const big = [...TUNING.bigWins].reverse().find((t) => res.tiles >= t.tiles) || null
   s.winnings += total
   s.jackpot += Math.round(res.payout * TUNING.jackpotFeed)
@@ -338,17 +332,22 @@ function settle(s, steps, res) {
     s.spinsLeft -= 1
     s.stars += res.stars
   }
-  steps.push({ type: 'award', payout: total, jackpot: res.jackpotPaid, wheels: res.wheels, golden: inGold, big, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.stars * TUNING.freeRetrigger : 0 })
+  steps.push({ type: 'award', payout: total, jackpots: res.jackpots, golden: inGold, big, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.stars * TUNING.freeRetrigger : 0 })
 
   if (inGold) s.golden.left -= 1
-  if (res.wheels.length) {
-    const more = TUNING.goldenSpins * res.wheels.length
-    s.spinsLeft += TUNING.jackpotSpins * res.wheels.length
+  if (res.jackpots) {
+    const more = TUNING.goldenSpins * res.jackpots
+    s.spinsLeft += TUNING.jackpotSpins * res.jackpots
     if (s.golden) s.golden.left += more
     else s.golden = { left: more, total: 0 }
-    steps.push({ type: 'goldenStart', spins: s.golden.left, more: inGold, extraSpins: TUNING.jackpotSpins * res.wheels.length })
+    steps.push({ type: 'goldenStart', spins: s.golden.left, more: inGold, extraSpins: TUNING.jackpotSpins * res.jackpots, jackpot: s.jackpot })
   } else if (inGold && s.golden.left <= 0) {
-    steps.push({ type: 'goldenEnd', total: s.golden.total })
+    // The golden spins are over: now the jackpot is paid, and a new pot starts.
+    const paid = s.jackpot
+    s.winnings += paid
+    s.jackpot = TUNING.jackpotSeed
+    s.stats.bestSpin = Math.max(s.stats.bestSpin, paid)
+    steps.push({ type: 'goldenEnd', total: s.golden.total, jackpot: paid })
     s.golden = null
   }
   if (inFree) {

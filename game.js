@@ -54,7 +54,7 @@ const TUNING = {
   fallBase: 0.16,
   fallPerRow: 0.045,
   bigWinTime: 1.15,
-  jackpotTime: 7, // the wheel: it runs from 0.8 s, stops at 3.8 s and pays at 4.8 s
+  jackpotTime: 4.6, // the pot pouring into the winnings when the golden spins end
   countSpeed: 6, // how fast shown numbers chase the real ones
   maxParticles: 260,
   rules: RULES
@@ -106,6 +106,7 @@ let hud = {} // what the rail shows; it follows the session step by step
 let shown = { winnings: 0, target: 0, spin: 0, spinTarget: 0, jackpot: 0 }
 let popups = []
 let particles = []
+let holdPot = null // the jackpot to show while the session's own has already started again
 let banner = null // { title, sub, t, dur, big, count }
 let toast = null // { text, t, dur }
 const debug = new URLSearchParams(location.search).has('debug')
@@ -446,6 +447,8 @@ function tipsForBoard() {
 
 function play(steps) {
   anim = { steps, i: -1, t: 0, dur: 0, step: null, data: null }
+  // A spin that ends the golden spins: the pot on show stays until it has poured out.
+  holdPot = steps.find((x) => x.type === 'goldenEnd')?.jackpot ?? null
   state.phase = 'anim'
   shown.spin = shown.spinTarget = 0
   nextStep()
@@ -530,13 +533,8 @@ function nextStep() {
     }
     case 'award': {
       hud = snapshot()
-      if (st.jackpot) {
-        // The wheel pays when it has stopped: tickAnim adds the money then.
-        anim.data = { wheel: st.wheels[0], total: st.jackpot, paid: false, lit: -1 }
-        anim.dur = TUNING.jackpotTime
-        banner = null
-        sfx.free()
-      } else if (st.big) {
+      if (st.jackpots) anim.dur = 0.12 // the golden spins' banner says it
+      else if (st.big) {
         const i = RULES.bigWins.indexOf(st.big)
         banner = { title: st.big.name.toUpperCase(), sub: `+${fmt(st.payout)}`, t: 0, dur: TUNING.bigWinTime + i * 0.25, big: i === 2 }
         anim.dur = banner.dur
@@ -547,17 +545,21 @@ function nextStep() {
       break
     }
     case 'goldenStart':
-      banner = { title: st.more ? 'MORE GOLDEN SPINS' : 'GOLDEN SPINS', sub: `${st.spins} free spins that pay ${RULES.goldenMult} times as much, and ${st.extraSpins} more spins to play.`, t: 0, dur: 2.2, big: true }
-      anim.dur = 2.2
+      banner = { title: 'JACKPOT', sub: st.more ? `${RULES.goldenSpins} more golden spins.` : `${st.spins} golden spins at ×${RULES.goldenMult}, then the jackpot.`, t: 0, dur: 3, big: true }
+      popups.push({ x: g.x0 + g.bw / 2, y: g.y0 + g.bh * 0.8, text: `+${st.extraSpins} SPINS`, tag: '', t: 0, dur: 2.6, size: 44, gold: true })
+      anim.dur = 3
       hud = snapshot()
-      sfx.free()
-      if (!settings.data.reducedShake) state.flash = 0.5
+      sfx.jackpot()
+      if (!settings.data.reducedShake) (state.shake = 0.9), (state.flash = 0.6)
       break
     case 'goldenEnd':
-      banner = { title: 'GOLDEN SPINS WON', sub: fmt(st.total), t: 0, dur: 2.3, big: true, count: st.total }
-      anim.dur = 2.3
-      hud = snapshot()
-      sfx.tier(2)
+      // The pot pours into the winnings: tickAnim hands it over a little each frame.
+      anim.data = { pot: st.jackpot, golden: st.total, given: 0 }
+      anim.dur = TUNING.jackpotTime
+      banner = null
+      hud = { ...snapshot(), paying: true }
+      sfx.jackpot()
+      if (!settings.data.reducedShake) state.flash = 0.5
       break
     case 'freeStart':
       banner = { title: 'FREE SPINS', sub: `${st.spins} spins on the house. Every win raises the multiplier.`, t: 0, dur: 1.9, big: true }
@@ -588,13 +590,8 @@ function nextStep() {
 }
 
 const easeOut = (k) => 1 - (1 - k) * (1 - k)
-/** Which of the wheel's six gems is lit at time t: three times round, slowing, to the one it stops on. */
-function wheelLit(wheel, t) {
-  if (t < 0.8) return -1
-  const steps = 18 + wheel.index
-  const u = Math.min(1, (t - 0.8) / 3)
-  return Math.min(steps, Math.floor(steps * (1 - Math.pow(1 - u, 3)) + 1e-6)) % 6
-}
+/** How much of the pot has poured into the winnings, 0 to 1, t seconds into the payout. */
+const poured = (t) => Math.max(0, Math.min(1, (t - 1.2) / 2.4))
 function tickAnim(dt) {
   anim.t += dt
   const st = anim.step
@@ -639,22 +636,16 @@ function tickAnim(dt) {
     }
   } else if (st.type === 'reshuffle') {
     for (const col of view) for (const t of col) t.al = Math.min(1, k * 2)
-  } else if (st.type === 'award' && d?.wheel) {
-    const lit = wheelLit(d.wheel, anim.t)
-    if (lit !== d.lit) (d.lit = lit), sfx.move()
-    if (!d.paid && anim.t >= 4.8) {
-      d.paid = true
-      shown.target += d.total
-      shown.spinTarget += d.total
-      sfx.jackpot()
-      if (!settings.data.reducedShake) (state.shake = 0.9), (state.flash = 0.6)
-      const g = geom()
-      for (let i = 0; i < 90 && particles.length < TUNING.maxParticles; i++) {
-        const a = Math.random() * 7
-        const v = 160 + Math.random() * 520
-        particles.push({ x: g.x0 + g.bw / 2, y: g.y0 + g.bh / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 220, t: 0, dur: 0.9 + Math.random() * 0.8, col: '#f2b632' })
-      }
+  } else if (st.type === 'goldenEnd') {
+    const due = Math.round(d.pot * poured(anim.t))
+    if (due > d.given) {
+      shown.target += due - d.given
+      shown.winnings += due - d.given // counted here, coin by coin, not chased
+      d.given = due
+      holdPot = d.pot - due
+      if (Math.random() < 0.6) sfx.coin(Math.random() * 8)
     }
+    if (k >= 1) (hud = snapshot()), (holdPot = null), (shown.jackpot = state.session.jackpot)
   }
   if (k >= 1) nextStep()
 }
@@ -715,7 +706,7 @@ function playing(dt) {
   }
   if (chase('winnings', shown.target) && Math.random() < 0.5) sfx.coin(Math.random() * 6)
   chase('spin', shown.spinTarget)
-  chase('jackpot', state.session.jackpot)
+  chase('jackpot', holdPot ?? state.session.jackpot)
   state.shake = Math.max(0, state.shake - dt * 1.6)
   state.flash = Math.max(0, state.flash - dt * 1.5)
   for (const q of popups) q.t += dt
@@ -1156,7 +1147,7 @@ function drawRail() {
     for (let i = 0; i < RULES.starsNeed; i++) drawStar(rx + (i - 1) * 46, top + 330, 19, i < hud.stars)
   }
   orn(cx, top + 382, w)
-  label('JACKPOT', cx, top + 418, GOLD)
+  label(hud.golden ? 'YOUR JACKPOT' : 'JACKPOT', cx, top + 418, GOLD)
   metal(fmt(shown.jackpot), cx, top + 466, serif, 54, w, GOLD_METAL)
   drawHint(cx, top + 526, w, 20, 28)
   drawDirButton()
@@ -1195,7 +1186,7 @@ function drawHud() {
     for (let i = 0; i < RULES.starsNeed; i++) drawStar(cx + (i - 1) * 62 - 4, top + 240, 24, i < hud.stars)
   }
   ctx.textAlign = 'right'
-  label('JACKPOT', r + 3, top + 182, GOLD)
+  label(hud.golden ? 'YOURS' : 'JACKPOT', r + 3, top + 182, GOLD)
   metal(fmt(shown.jackpot), r, top + 240, serif, 60, 250, GOLD_METAL)
   drawHint(W / 2, g.y0 + g.bh + EDGE + 52, g.railW, 32, 40)
   drawDirButton()
@@ -1269,59 +1260,61 @@ function drawBanner() {
   ctx.globalAlpha = 1
 }
 
+/** Where the winnings are written: the pot's coins fly there. */
+function winningsSpot() {
+  const g = geom()
+  if (PORTRAIT) return { x: g.railX + 150, y: g.top + 100 }
+  return { x: g.railX + Math.min(g.railW, W - fit.safe.right - 30 - g.railX) / 2, y: g.top + 156 }
+}
 /**
- * A jackpot: the table goes black, the ring comes back as a wheel with a multiplier on each gem,
- * a light runs round and stops, the pot is multiplied and then paid.
+ * The golden spins are over: the board goes dark, the jackpot stands in the middle and pours,
+ * coin by coin, into the winnings.
  */
-function drawWheel() {
+function drawPayout() {
   const d = anim?.data
-  if (state.phase !== 'anim' || !d?.wheel || anim.step?.type !== 'award') return
+  if (state.phase !== 'anim' || anim.step?.type !== 'goldenEnd' || !d) return
   const t = anim.t
   const g = geom()
   const cx = g.x0 + g.bw / 2
   const cy = g.y0 + g.bh / 2
-  const k = PORTRAIT ? 62 : 56
-  const s = (SPR * k) / R
-  const done = t >= 3.8
-  const lit = wheelLit(d.wheel, t)
+  const u = poured(t)
+  const a = Math.max(0, Math.min(1, t / 0.35, (anim.dur - t) / 0.35))
+  const big = PORTRAIT ? 1.2 : 1
   ctx.save()
-  ctx.globalAlpha = Math.max(0, Math.min(1, t / 0.35, (anim.dur - t) / 0.35))
+  ctx.globalAlpha = a
   ctx.fillStyle = 'rgba(0,0,0,0.9)'
-  ctx.fillRect(-40, -40, W + 80, H + 80)
-  const base = ctx.globalAlpha
+  ctx.fillRect(g.x0 - PAD, g.y0 - PAD, g.bw + PAD * 2, g.bh + PAD * 2)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  RULES.jackpotWheel.forEach((m, i) => {
-    const a = Math.PI / 6 + (i * Math.PI) / 3
-    const x = cx + Math.cos(a) * k * HEX_H
-    const y = cy + Math.sin(a) * k * HEX_H
-    const on = i === lit
-    const pop = easeOut(Math.max(0, Math.min(1, (t - i * 0.07) / 0.3)))
-    const sc = pop * (on ? (done ? 1.2 + 0.05 * Math.sin(t * 10) : 1.1) : 1)
-    ctx.globalAlpha = base * (done && !on ? 0.35 : 1)
-    ctx.drawImage(sprite({ c: d.wheel.color, s: null }), x - (s * sc) / 2, y - (s * sc) / 2, s * sc, s * sc)
-    if (on) {
-      hexPath(ctx, x, y, k * sc)
-      ctx.strokeStyle = '#fff3c2'
-      ctx.lineWidth = 5
-      ctx.stroke()
-    }
-    ctx.font = sans(600, k * 0.58 * sc)
-    ctx.lineWidth = 6
-    ctx.strokeStyle = 'rgba(0,0,0,0.65)'
-    ctx.strokeText(`×${m}`, x, y + 2)
-    ctx.fillStyle = '#ffffff'
-    ctx.fillText(`×${m}`, x, y + 2)
-  })
-  ctx.globalAlpha = base
-  const c7 = s * (1.1 + (done ? 0.06 * Math.sin(t * 10) : 0))
-  ctx.drawImage(sprite({ c: 0, s: 'seven' }), cx - c7 / 2, cy - c7 / 2, c7, c7)
-  const grow = easeOut(Math.max(0, Math.min(1, (t - 4) / 0.8)))
-  const pot = d.wheel.pot * (1 + (d.wheel.mult - 1) * grow)
-  const big = PORTRAIT ? 1.25 : 1
-  label('THE POT', cx, cy - k * 3.2 - 54 * big, GOLD)
-  metal(fmt(t >= 4.8 ? d.total : pot), cx, cy - k * 3.2, serif, 76 * big, g.bw, GOLD_METAL)
-  metal(done ? `JACKPOT ×${d.wheel.mult}` : 'JACKPOT', cx, cy + k * 3.3, serif, 70 * big, g.bw, done ? GOLD_METAL : CREAM_METAL)
+  label(`GOLDEN SPINS WON  ${fmt(d.golden)}`, cx, cy - 150 * big, SOFT)
+  metal('JACKPOT', cx, cy - 78 * big, serif, 76 * big, g.bw - 30, CREAM_METAL)
+  const pulse = u > 0 && u < 1 ? 1 + 0.04 * Math.sin(t * 22) : 1
+  ctx.save()
+  ctx.translate(cx, cy + 34 * big)
+  ctx.scale(pulse, pulse)
+  metal(fmt(d.pot - d.given), 0, 0, serif, 104 * big, g.bw - 30, GOLD_METAL)
+  ctx.restore()
+  if (u >= 1) label('IN YOUR WINNINGS', cx, cy + 130 * big, GOLD)
+  // Coins, each on its own arc from the pot to the winnings.
+  const to = winningsSpot()
+  const n = settings.data.quality === 'low' ? 14 : 34
+  for (let i = 0; i < n; i++) {
+    const start = 1.2 + (i / n) * 2.3
+    const p = (t - start) / 0.55
+    if (p <= 0 || p >= 1) continue
+    const e = p * p
+    const sx = cx + Math.sin(i * 12.9898) * 120
+    const x = sx + (to.x - sx) * e
+    const y = cy + 34 * big + (to.y - cy - 34 * big) * e - Math.sin(Math.PI * p) * (70 + (i % 5) * 18)
+    ctx.fillStyle = '#f2b632'
+    ctx.beginPath()
+    ctx.ellipse(x, y, 11 * (0.25 + 0.75 * Math.abs(Math.cos(t * 9 + i))), 11, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff3c2'
+    ctx.beginPath()
+    ctx.arc(x - 2, y - 2, 4, 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.restore()
 }
 
@@ -1332,14 +1325,14 @@ const HOW = [
   { title: 'SPIN', text: 'Pick three gems that meet and spin them. They turn until they make a match. No match costs nothing.', gems: trio(1, 2, 3), arrow: true },
   { title: 'MATCH', text: 'Three or more of a colour that touch pay out. Bigger clusters pay much more.', gems: [...trio(3, 3, 3), [0, HEX_H, 3], [3, 0, 3]] },
   { title: 'LUCKY 7', text: 'A cluster with a 7 in it pays seven times as much.', gems: trio(1, 1, 1, 'seven') },
-  { title: 'JACKPOT', text: `Ring a 7 with six of a colour: the wheel multiplies the pot, then ${RULES.goldenSpins} golden spins and ${RULES.jackpotSpins} more spins.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
+  { title: 'JACKPOT', text: `Ring a 7 with six of a colour for ${RULES.goldenSpins} golden spins that pay ×${RULES.goldenMult}. When they end the jackpot is yours.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
   { title: 'FREE SPINS', text: `Clear ${RULES.starsNeed} stars for free spins. Every win raises the multiplier.`, gems: [[0, 0, 4, 'star'], [2.4, 0, 1, 'star'], [4.8, 0, 3, 'star']] }
 ]
 const HOW_SHORT = [
   'Spin three gems that meet. They turn until they match.',
   'Three of a colour pay. Bigger clusters pay far more.',
   'A cluster with a 7 pays seven times as much.',
-  'Six of a colour round a 7 spins the jackpot wheel.',
+  'Six of a colour round a 7: golden spins, then the jackpot.',
   `Clear ${RULES.starsNeed} stars for free spins.`
 ]
 /** A card's picture: a few gems centred on (cx, cy), k game px per gem radius. */
@@ -1577,7 +1570,7 @@ function draw() {
     // Upright, the pause title lands on the numbers: leave them out while paused.
     if (!(PORTRAIT && state.screen === 'paused')) drawRail()
     drawBanner()
-    drawWheel()
+    drawPayout()
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255,240,180,${state.flash * 0.5})`
       ctx.fillRect(-40, -40, W + 80, H + 80)

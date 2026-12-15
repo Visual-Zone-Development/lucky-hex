@@ -98,7 +98,7 @@ test('a cluster with a 7 in it pays seven times as much', () => {
   assert.equal(pay('seven'), pay(null) * TUNING.sevenMult)
 })
 
-test('six of a colour in a ring round a 7 wins the jackpot, which then starts again', () => {
+test('six of a colour in a ring round a 7 wins the jackpot: golden spins, more spins, and the pot paid when they end', () => {
   const ring = (sym) => {
     const s = createSession(11)
     plain(s)
@@ -109,47 +109,52 @@ test('six of a colour in a ring round a 7 wins the jackpot, which then starts ag
     return { s, steps }
   }
   const plainRing = ring(null)
-  assert.equal(award(plainRing.steps).jackpot, 0)
+  assert.equal(award(plainRing.steps).jackpots, 0)
+  assert.equal(plainRing.s.golden, null)
   assert.ok(groupAt(plainRing.steps, neighbors(6, 5)[0]).ring, 'a ring round any other gem still pays as a ring')
 
-  const lucky = ring('seven')
-  const [wheel] = award(lucky.steps).wheels
-  assert.ok(TUNING.jackpotWheel.includes(wheel.mult), 'the wheel stops on one of its six gems')
-  assert.equal(wheel.mult, TUNING.jackpotWheel[wheel.index])
-  assert.equal(award(lucky.steps).jackpot, 900000 * wheel.mult, 'the pot pays as many times over as the wheel says')
-  assert.ok(lucky.s.winnings >= 900000 * wheel.mult)
-  assert.ok(lucky.s.jackpot < 900000)
-  assert.equal(lucky.s.stats.jackpots, 1)
+  const { s, steps } = ring('seven')
+  assert.equal(award(steps).jackpots, 1)
+  assert.equal(s.stats.jackpots, 1)
+  assert.equal(steps.find((x) => x.type === 'goldenStart').spins, TUNING.goldenSpins)
+  assert.equal(s.spinsLeft, TUNING.spins - 1 + TUNING.jackpotSpins, 'a jackpot adds spins to the ones left')
+  assert.ok(s.winnings < 900000, 'the pot is not paid yet')
+  assert.ok(s.jackpot >= 900000, 'it stays on show, and keeps growing')
+
+  const spinsLeft = s.spinsLeft
+  let ended = null
+  let again = false
+  let n = 0
+  for (; n < 50 && s.golden; n++) {
+    const before = s.winnings
+    const pot = s.jackpot
+    const m = bestSpin(s)
+    const res = spin(s, m.junction, m.dir)
+    assert.equal(res.steps.find((x) => x.type === 'clear').mult, TUNING.goldenMult, 'a golden win pays seven times over')
+    again = again || res.steps.some((x) => x.type === 'goldenStart')
+    ended = res.steps.find((x) => x.type === 'goldenEnd')
+    if (ended) {
+      assert.ok(ended.jackpot >= pot, 'the pot paid is the one on show, with its share of the last win')
+      assert.equal(s.winnings, before + award(res.steps).payout + ended.jackpot)
+    }
+  }
+  assert.ok(ended && ended.total > 0)
+  if (!again) assert.equal(n, TUNING.goldenSpins)
+  assert.equal(s.jackpot, TUNING.jackpotSeed, 'a new pot starts')
+  assert.equal(s.spinsLeft, spinsLeft, 'golden spins never cost a spin')
 })
 
-test('a jackpot adds spins and starts golden spins: free, every win seven times over, and free spins wait for them', () => {
+test('free spins that are due wait for the golden spins', () => {
   const s = createSession(11)
   plain(s)
   set(s, neighbors(6, 5), 5)
   s.board[6][5].s = 'seven'
-  s.stars = TUNING.starsNeed // free spins are due, but the golden spins come first
-  const steps = settle(s, [[6, 5]])
-  assert.equal(s.spinsLeft, TUNING.spins - 1 + TUNING.jackpotSpins, 'a jackpot adds spins to the ones left')
-  assert.equal(steps.find((x) => x.type === 'goldenStart').spins, TUNING.goldenSpins)
-  assert.equal(s.golden.left, TUNING.goldenSpins)
+  s.stars = TUNING.starsNeed
+  settle(s, [[6, 5]])
+  assert.ok(s.golden)
   assert.equal(s.free, null)
-  const spinsLeft = s.spinsLeft
-  let ended = null
-  let n = 0
-  for (; n < 50 && s.golden; n++) {
-    const m = bestSpin(s)
-    const res = spin(s, m.junction, m.dir)
-    const first = res.steps.find((x) => x.type === 'clear')
-    assert.equal(first.mult, TUNING.goldenMult, 'a golden win pays seven times over')
-    ended = res.steps.find((x) => x.type === 'goldenEnd') || ended
-    if (res.steps.some((x) => x.type === 'goldenStart')) break // another jackpot: not what this test is about
-  }
-  if (!s.golden) {
-    assert.equal(n, TUNING.goldenSpins)
-    assert.ok(ended && ended.total > 0)
-    assert.ok(s.free, 'the free spins that were due start once the golden spins end')
-  }
-  assert.equal(s.spinsLeft, spinsLeft, 'golden spins never cost a spin')
+  for (let n = 0; n < 50 && s.golden; n++) { const m = bestSpin(s); spin(s, m.junction, m.dir) }
+  assert.ok(s.free, 'they start once the golden spins end')
 })
 
 test('a ring one gem short is pointed out, with the gap that would finish it', () => {

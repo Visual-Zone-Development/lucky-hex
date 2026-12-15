@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "lucky-hex",
   "name": "Lucky Hex",
-  "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 to spin the jackpot wheel and win golden spins, and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
-  "version": "0.6.1",
+  "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 for golden spins and the jackpot, and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
+  "version": "0.7.0",
   "whatsNew": {
+    "0.7.0": "The jackpot wheel is gone. Ring a 7 and you go straight into five golden spins where every win pays seven times as much, with your jackpot on show the whole time. When they end, the jackpot pours into your winnings.",
     "0.6.1": "The game's cover and banner now match its black table.",
     "0.6.0": "A new black table: the gems now sit on black, on every screen, so their colours stand out more.",
     "0.5.1": "A jackpot now also gives you five more spins to play, on top of the wheel and the golden spins.",
