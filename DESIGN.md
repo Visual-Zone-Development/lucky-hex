@@ -50,6 +50,7 @@ Pick three gems that meet → spin them left or right → clusters of three or m
 - **Ring:** six of a colour in a ring pays five times its cluster win. Round a 7 it also wins the **jackpot**, which starts at 25,000, grows by a fifth of every payout and starts again once won.
 - **Jackpot wheel:** a jackpot turns the ring into a wheel. Its six gems read ×2, ×3, ×2, ×5, ×2 and ×10; one is picked at random and the pot pays that many times over, so even the first jackpot of a game is at least 50,000.
 - **Golden spins:** a jackpot also gives five golden spins: free, and every win pays seven times as much (in place of the free-spin multiplier, not on top of it). Free spins that are running, or due, wait until the golden spins end; stars cleared meanwhile still count. A jackpot during golden spins adds five more.
+- **More spins:** a jackpot also adds five spins to the ones left (the owner asked for this on top of the golden spins), so it lengthens the game as well as paying.
 - **Ring one short:** a ring one gem short is pointed out: the missing gem is dashed in the colour the ring needs, and the rail says what the mark means for as long as it shows (the owner asked what it was when it had no caption).
 - **Tumbles:** every second tumble in a spin adds one to that spin's multiplier.
 - **Stars and free spins:** clearing three stars (in any clusters, over any number of spins) starts six free spins. They start at ×2 and every win adds one; a star cleared during them adds a free spin.
@@ -101,6 +102,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Changelog
 
+- 0.5.1: a jackpot also adds five spins to the ones left.
 - 0.5.0: the jackpot wheel (the pot pays 2 to 10 times over), five golden spins after a jackpot (every win ×7), and the table going black for the jackpot.
 - 0.4.0: the printed-table look (linework on the felt, spotlight, gem shadows, no panels on the rail), brass plaque menus, and an upright phone layout with the numbers on top and the direction button under the thumb.
 - 0.3.1: a best saved by 0.2.0 or earlier (one per mode) no longer shows as "Best NaN"; old bests are dropped. The ring-one-short mark takes the ring's colour and has a caption on the rail.

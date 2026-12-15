@@ -122,13 +122,14 @@ test('six of a colour in a ring round a 7 wins the jackpot, which then starts ag
   assert.equal(lucky.s.stats.jackpots, 1)
 })
 
-test('a jackpot starts golden spins: free, every win seven times over, and free spins wait for them', () => {
+test('a jackpot adds spins and starts golden spins: free, every win seven times over, and free spins wait for them', () => {
   const s = createSession(11)
   plain(s)
   set(s, neighbors(6, 5), 5)
   s.board[6][5].s = 'seven'
   s.stars = TUNING.starsNeed // free spins are due, but the golden spins come first
   const steps = settle(s, [[6, 5]])
+  assert.equal(s.spinsLeft, TUNING.spins - 1 + TUNING.jackpotSpins, 'a jackpot adds spins to the ones left')
   assert.equal(steps.find((x) => x.type === 'goldenStart').spins, TUNING.goldenSpins)
   assert.equal(s.golden.left, TUNING.goldenSpins)
   assert.equal(s.free, null)

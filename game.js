@@ -547,7 +547,7 @@ function nextStep() {
       break
     }
     case 'goldenStart':
-      banner = { title: st.more ? 'MORE GOLDEN SPINS' : 'GOLDEN SPINS', sub: `${st.spins} free spins. Every win pays ${RULES.goldenMult} times as much.`, t: 0, dur: 2.2, big: true }
+      banner = { title: st.more ? 'MORE GOLDEN SPINS' : 'GOLDEN SPINS', sub: `${st.spins} free spins that pay ${RULES.goldenMult} times as much, and ${st.extraSpins} more spins to play.`, t: 0, dur: 2.2, big: true }
       anim.dur = 2.2
       hud = snapshot()
       sfx.free()
@@ -1331,7 +1331,7 @@ const HOW = [
   { title: 'SPIN', text: 'Pick three gems that meet and spin them. They turn until they make a match. No match costs nothing.', gems: trio(1, 2, 3), arrow: true },
   { title: 'MATCH', text: 'Three or more of a colour that touch pay out. Bigger clusters pay much more.', gems: [...trio(3, 3, 3), [0, HEX_H, 3], [3, 0, 3]] },
   { title: 'LUCKY 7', text: 'A cluster with a 7 in it pays seven times as much.', gems: trio(1, 1, 1, 'seven') },
-  { title: 'JACKPOT', text: `Ring a 7 with six of a colour: the wheel pays the pot 2 to 10 times, then ${RULES.goldenSpins} golden spins pay ×${RULES.goldenMult}.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
+  { title: 'JACKPOT', text: `Ring a 7 with six of a colour: the wheel pays the pot 2 to 10 times, then ${RULES.goldenSpins} golden spins pay ×${RULES.goldenMult}. Plus ${RULES.jackpotSpins} more spins.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
   { title: 'FREE SPINS', text: `Clear ${RULES.starsNeed} stars for free spins. Every win raises the multiplier.`, gems: [[0, 0, 4, 'star'], [2.4, 0, 1, 'star'], [4.8, 0, 3, 'star']] }
 ]
 const HOW_SHORT = [

@@ -27,6 +27,7 @@ export const TUNING = {
   // A jackpot spins the ring as a wheel: one of its six gems is picked, and the pot pays that many times over.
   jackpotWheel: [2, 3, 2, 5, 2, 10],
   goldenSpins: 5, // free spins a jackpot also gives
+  jackpotSpins: 5, // and spins added to the ones you have left
   goldenMult: 7, // what every win in them is multiplied by
   starsNeed: 3,
   freeSpins: 6,
@@ -342,9 +343,10 @@ function settle(s, steps, res) {
   if (inGold) s.golden.left -= 1
   if (res.wheels.length) {
     const more = TUNING.goldenSpins * res.wheels.length
+    s.spinsLeft += TUNING.jackpotSpins * res.wheels.length
     if (s.golden) s.golden.left += more
     else s.golden = { left: more, total: 0 }
-    steps.push({ type: 'goldenStart', spins: s.golden.left, more: inGold })
+    steps.push({ type: 'goldenStart', spins: s.golden.left, more: inGold, extraSpins: TUNING.jackpotSpins * res.wheels.length })
   } else if (inGold && s.golden.left <= 0) {
     steps.push({ type: 'goldenEnd', total: s.golden.total })
     s.golden = null
