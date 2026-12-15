@@ -46,7 +46,7 @@ Pick three gems that meet → spin them left or right → clusters of three or m
 - **Spins:** 25. A spin that wins costs one; a spin that wins nothing costs nothing. Free spins cost none.
 - **Clusters:** three or more of a colour, where every gem is part of a trio that meets at a point. A cluster of 3 pays 100, 4 pays 300, 5 pays 800, 6 pays 2,000, 7 pays 5,000 and each gem after that 1,500 more.
 - **Lucky 7:** a cluster with a 7 in it pays seven times as much.
-- **Ring:** six of a colour in a ring pays five times its cluster win. Round a 7 it also wins the **jackpot**, which starts at 25,000, grows by a fifth of every payout and starts again once won. A ring one gem short is pointed out on the board (in gold round a 7).
+- **Ring:** six of a colour in a ring pays five times its cluster win. Round a 7 it also wins the **jackpot**, which starts at 25,000, grows by a fifth of every payout and starts again once won. A ring one gem short is pointed out: the missing gem is dashed in the colour the ring needs, and the rail says what the mark means for as long as it shows (the owner asked what it was when it had no caption).
 - **Tumbles:** every second tumble in a spin adds one to that spin's multiplier.
 - **Stars and free spins:** clearing three stars (in any clusters, over any number of spins) starts six free spins. They start at ×2 and every win adds one; a star cleared during them adds a free spin.
 - **Bag:** two 7s and two stars in every 40 new gems; a new board starts with two of each.
@@ -91,6 +91,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Changelog
 
+- 0.3.1: a best saved by 0.2.0 or earlier (one per mode) no longer shows as "Best NaN"; old bests are dropped. The ring-one-short mark takes the ring's colour and has a caption on the rail.
 - 0.3.0: one simple game of twenty-five spins. Modes, credits, bets, paylines, nudges, holds, Wilds, BARs and bonus reels removed; the lucky 7, the jackpot ring and free spins stay. The emerald table look, the side rail, and How to play on the title screen and in the pause menu.
 - 0.2.0: after the owner's first playtest. Classic reworked into a planning game; High Roller gained bets and lines.
 - 0.1.0: the first playable version.

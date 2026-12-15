@@ -37,7 +37,11 @@ if (typeof FontFace !== 'undefined') {
 
 const settings = createSettings(ID, { marks: false })
 const audio = createAudio({ settings })
-const save = createSave(ID, 2, { best: 0, seen: {} })
+// Bests from the old two-mode game don't carry over: they were a different game's numbers.
+const save = createSave(ID, 2, { best: 0, seen: {} }, () => ({}))
+// 0.3.0 kept the old save as it was, where best was not a number.
+if (!Number.isFinite(save.data.best)) save.data.best = 0
+if (!save.data.seen || typeof save.data.seen !== 'object') save.data.seen = {}
 
 /** How the game looks, sounds and moves. The rules' numbers are in logic.js (TUNING there). */
 const TUNING = {
@@ -62,6 +66,7 @@ const GEMS = [
   ['#e8ccff', '#8a3aee', '#3c0f80'], // amethyst
   ['#ffffff', '#b9c4d6', '#56607a'] // pearl
 ]
+const GEM_NAMES = ['red', 'blue', 'gold', 'green', 'purple', 'white']
 const GOLD = '#f2b632'
 const GOLD_HI = '#fff3c2'
 const CREAM = '#fffdf2'
@@ -823,13 +828,13 @@ function drawBoard() {
   ctx.restore()
 
   if (state.phase === 'idle' && state.screen === 'playing') {
-    // A ring one gem short: its gap pulses, in gold when the ring is round a 7.
+    // A ring one gem short: its gap is dashed in the ring's colour, and the rail says what it is.
     for (const n of state.near) {
       const p = cellPos(n.gap[0], n.gap[1])
       const k = settings.data.reducedShake ? 0.7 : 0.5 + 0.5 * Math.sin(state.time * 5)
       hexPath(ctx, p.x, p.y, R * (0.8 + 0.1 * k))
       ctx.setLineDash([9, 7])
-      ctx.strokeStyle = n.seven ? GOLD : '#ffffff'
+      ctx.strokeStyle = GEMS[n.color][0] // the colour the ring is waiting for
       ctx.globalAlpha = 0.5 + 0.5 * k
       ctx.lineWidth = 5
       ctx.stroke()
@@ -959,6 +964,12 @@ function drawRail() {
     ctx.fillStyle = '#d9efe3'
     wrapText(ctx, toast.text, x, y + 116, w, 28)
     ctx.globalAlpha = 1
+  } else if (state.near.length && state.phase === 'idle' && state.screen === 'playing') {
+    // The dashed gem on the board always has its caption here.
+    const n = state.near.find((q) => q.seven) || state.near[0]
+    ctx.font = sans(500, 20)
+    ctx.fillStyle = '#d9efe3'
+    wrapText(ctx, `Dashed gem: make it ${GEM_NAMES[n.color]} to finish a ring of six${n.seven ? ' round the 7 and win the jackpot.' : `, which pays ${RULES.ringMult} times as much.`}`, x, y + 116, w, 28)
   }
 }
 
