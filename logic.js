@@ -4,7 +4,8 @@
 //
 // The whole game: a fixed number of spins. Spin three gems that meet; three or more of a colour
 // that touch pay, bigger clusters much more. A cluster with a 7 pays seven times. Six of a
-// colour in a ring round a 7 wins the jackpot. Three stars start free spins.
+// colour in a ring round a 7 wins the jackpot, multiplied by a spin of the ring as a wheel, and
+// starts golden spins. Three stars start free spins.
 
 export const COLS = 9
 export const ROWS = 8
@@ -23,6 +24,10 @@ export const TUNING = {
   tumbleEvery: 2, // tumbles per +1 of the chain multiplier
   jackpotSeed: 25000,
   jackpotFeed: 0.2, // share of every payout added to the jackpot
+  // A jackpot spins the ring as a wheel: one of its six gems is picked, and the pot pays that many times over.
+  jackpotWheel: [2, 3, 2, 5, 2, 10],
+  goldenSpins: 5, // free spins a jackpot also gives
+  goldenMult: 7, // what every win in them is multiplied by
   starsNeed: 3,
   freeSpins: 6,
   freeRetrigger: 1, // extra free spins per star cleared during free spins
@@ -231,6 +236,7 @@ export function createSession(seed = Date.now()) {
     jackpot: TUNING.jackpotSeed,
     stars: 0,
     free: null, // { left, mult, total, spins } while free spins run
+    golden: null, // { left, total } while a jackpot's golden spins run; free spins wait for them
     over: false,
     stats: { spins: 0, bestSpin: 0, bestCluster: 0, jackpots: 0, freeRounds: 0, tiles: 0 }
   }
@@ -238,8 +244,8 @@ export function createSession(seed = Date.now()) {
   return s
 }
 
-/** What every win is multiplied by before any tumble: free spins raise it. */
-export const baseMult = (s) => (s.free ? s.free.mult : 1)
+/** What every win is multiplied by before any tumble: golden spins fix it, free spins raise it. */
+export const baseMult = (s) => (s.golden ? TUNING.goldenMult : s.free ? s.free.mult : 1)
 
 /** Clear every win, drop the gems and repeat until the board is still. */
 function resolve(s, steps) {
@@ -247,6 +253,7 @@ function resolve(s, steps) {
   let tiles = 0
   let tumble = 0
   let jackpotPaid = 0
+  const wheels = [] // one per jackpot: { index, mult, pot, color }
   let stars = 0
   for (;;) {
     const wins = findWins(s.board)
@@ -268,7 +275,10 @@ function resolve(s, steps) {
       // A ring whose gems are all in a cluster already was paid as that cluster.
       if (ring.cells.some(([c, r]) => !clear.has(key(c, r)))) pay(ring.cells, true)
       if (s.board[ring.center[0]][ring.center[1]].s === 'seven') {
-        jackpotPaid += s.jackpot
+        const index = s.rng.int(TUNING.jackpotWheel.length)
+        const wheel = { index, mult: TUNING.jackpotWheel[index], pot: s.jackpot, color: s.board[ring.cells[0][0]][ring.cells[0][1]].c }
+        wheels.push(wheel)
+        jackpotPaid += wheel.pot * wheel.mult
         s.jackpot = TUNING.jackpotSeed
         s.stats.jackpots++
         clear.set(key(ring.center[0], ring.center[1]), ring.center)
@@ -301,7 +311,7 @@ function resolve(s, steps) {
     }
     steps.push({ type: 'fall', moves, spawns })
   }
-  return { payout, tiles, tumble, jackpotPaid, stars }
+  return { payout, tiles, tumble, jackpotPaid, wheels, stars }
 }
 
 /** What a finished spin pays and changes. */
@@ -312,8 +322,14 @@ function settle(s, steps, res) {
   s.jackpot += Math.round(res.payout * TUNING.jackpotFeed)
   s.stats.tiles += res.tiles
   s.stats.bestSpin = Math.max(s.stats.bestSpin, total)
-  const inFree = !!s.free
-  if (inFree) {
+  const inGold = !!s.golden
+  const inFree = !inGold && !!s.free
+  if (inGold) {
+    s.golden.total += total
+    // Stars still count: towards the free spins that are waiting, or towards the next round.
+    if (s.free) s.free.left += res.stars * TUNING.freeRetrigger
+    else s.stars += res.stars
+  } else if (inFree) {
     s.free.total += total
     s.free.mult++
     s.free.left += res.stars * TUNING.freeRetrigger
@@ -321,22 +337,32 @@ function settle(s, steps, res) {
     s.spinsLeft -= 1
     s.stars += res.stars
   }
-  steps.push({ type: 'award', payout: total, jackpot: res.jackpotPaid, big, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.stars * TUNING.freeRetrigger : 0 })
+  steps.push({ type: 'award', payout: total, jackpot: res.jackpotPaid, wheels: res.wheels, golden: inGold, big, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.stars * TUNING.freeRetrigger : 0 })
 
+  if (inGold) s.golden.left -= 1
+  if (res.wheels.length) {
+    const more = TUNING.goldenSpins * res.wheels.length
+    if (s.golden) s.golden.left += more
+    else s.golden = { left: more, total: 0 }
+    steps.push({ type: 'goldenStart', spins: s.golden.left, more: inGold })
+  } else if (inGold && s.golden.left <= 0) {
+    steps.push({ type: 'goldenEnd', total: s.golden.total })
+    s.golden = null
+  }
   if (inFree) {
     s.free.left -= 1
     if (s.free.left <= 0) {
       steps.push({ type: 'freeEnd', total: s.free.total, spins: s.free.spins })
       s.free = null
     } else s.free.spins++
-  } else if (s.stars >= TUNING.starsNeed) {
+  } else if (!s.free && !s.golden && s.stars >= TUNING.starsNeed) {
     s.stars = 0
     s.stats.freeRounds++
     s.free = { left: TUNING.freeSpins, mult: TUNING.freeMultStart, total: 0, spins: 1 }
     steps.push({ type: 'freeStart', spins: s.free.left })
   }
 
-  if (s.spinsLeft <= 0 && !s.free) {
+  if (s.spinsLeft <= 0 && !s.free && !s.golden) {
     s.over = true
     steps.push({ type: 'end' })
   } else if (!hasMoves(s.board)) {

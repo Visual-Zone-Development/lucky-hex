@@ -47,7 +47,10 @@ Pick three gems that meet → spin them left or right → clusters of three or m
 - **Spins:** 25. A spin that wins costs one; a spin that wins nothing costs nothing. Free spins cost none.
 - **Clusters:** three or more of a colour, where every gem is part of a trio that meets at a point. A cluster of 3 pays 100, 4 pays 300, 5 pays 800, 6 pays 2,000, 7 pays 5,000 and each gem after that 1,500 more.
 - **Lucky 7:** a cluster with a 7 in it pays seven times as much.
-- **Ring:** six of a colour in a ring pays five times its cluster win. Round a 7 it also wins the **jackpot**, which starts at 25,000, grows by a fifth of every payout and starts again once won. A ring one gem short is pointed out: the missing gem is dashed in the colour the ring needs, and the rail says what the mark means for as long as it shows (the owner asked what it was when it had no caption).
+- **Ring:** six of a colour in a ring pays five times its cluster win. Round a 7 it also wins the **jackpot**, which starts at 25,000, grows by a fifth of every payout and starts again once won.
+- **Jackpot wheel:** a jackpot turns the ring into a wheel. Its six gems read ×2, ×3, ×2, ×5, ×2 and ×10; one is picked at random and the pot pays that many times over, so even the first jackpot of a game is at least 50,000.
+- **Golden spins:** a jackpot also gives five golden spins: free, and every win pays seven times as much (in place of the free-spin multiplier, not on top of it). Free spins that are running, or due, wait until the golden spins end; stars cleared meanwhile still count. A jackpot during golden spins adds five more.
+- **Ring one short:** a ring one gem short is pointed out: the missing gem is dashed in the colour the ring needs, and the rail says what the mark means for as long as it shows (the owner asked what it was when it had no caption).
 - **Tumbles:** every second tumble in a spin adds one to that spin's multiplier.
 - **Stars and free spins:** clearing three stars (in any clusters, over any number of spins) starts six free spins. They start at ×2 and every win adds one; a star cleared during them adds a free spin.
 - **Bag:** two 7s and two stars in every 40 new gems; a new board starts with two of each.
@@ -55,12 +58,15 @@ Pick three gems that meet → spin them left or right → clusters of three or m
 
 Balance, measured with a simulated player over 60 seeded sessions: always taking the biggest match on offer wins a median of about 60,000 (15,000 to 590,000), with two rounds of free spins and a jackpot in about one session in sixty. Taking any match at random wins about half that.
 
+The jackpot (0.5.0): the owner found it flat, "especially early game when you don't have a lot banked up". It was worth 29,000 to 45,000 in a game that typically ends near 69,000 (300 sessions of the same player, 3 jackpots). With the wheel it pays 50,000 to 250,000 from a fresh pot, and five golden spins added a median of about 22,000 (9,000 to 83,000) over 200 runs. That player never builds a ring on purpose, so how often a person wins one is not measured.
+
 ## Screens
 
 - **Title:** Play, How to play, Settings, and the best winnings.
 - **How to play:** five cards with pictures (Spin, Match, Lucky 7, Jackpot, Free spins) and the controls for the input in use. It is an overlay (`state.howto`), so `state.screen` stays `title` or `paused`.
 - **Playing:** the board in its brass frame; the rail has no panels: a small wordmark, then Winnings, Spins left with the three stars (or Free spins and the multiplier) and the Jackpot, centred and split by diamond rules. A tip under them teaches each rule the first time it matters, then never again.
 - **On a phone held upright** (the page is taller than wide when it loads): Winnings, Spins, the stars and the Jackpot above the board, the tip under it, and the spin direction plaque at the bottom under the thumb. Menus sit at the bottom of the screen. On a tall phone the spare height goes above the numbers. The layout is chosen once per page load; turning the device on the title screen reloads the page, and turning it mid-game keeps the old layout until then.
+- **Jackpot:** the table goes black (the owner asked for this), the ring comes back as a wheel in the middle of the board with a multiplier on each gem, a light runs three times round and stops, the pot counts up to its multiplied value and is paid, about seven seconds in all. Then the Golden spins banner; while they run the felt is tinted gold, the frame glows and the rail reads Golden spins and ×7.
 - **Paused:** Resume, Restart, How to play, Settings, Quit to title.
 - **Out of spins:** winnings, whether it is a new best, and four numbers from the session.
 
@@ -95,6 +101,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Changelog
 
+- 0.5.0: the jackpot wheel (the pot pays 2 to 10 times over), five golden spins after a jackpot (every win ×7), and the table going black for the jackpot.
 - 0.4.0: the printed-table look (linework on the felt, spotlight, gem shadows, no panels on the rail), brass plaque menus, and an upright phone layout with the numbers on top and the direction button under the thumb.
 - 0.3.1: a best saved by 0.2.0 or earlier (one per mode) no longer shows as "Best NaN"; old bests are dropped. The ring-one-short mark takes the ring's colour and has a caption on the rail.
 - 0.3.0: one simple game of twenty-five spins. Modes, credits, bets, paylines, nudges, holds, Wilds, BARs and bonus reels removed; the lucky 7, the jackpot ring and free spins stay. The emerald table look, the side rail, and How to play on the title screen and in the pause menu.

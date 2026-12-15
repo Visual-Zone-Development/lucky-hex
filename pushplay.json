@@ -2,9 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Visual-Zone-Development/pushplay-kit/v1/schema/manifest.schema.json",
   "id": "lucky-hex",
   "name": "Lucky Hex",
-  "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 for the jackpot and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
-  "version": "0.4.0",
+  "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 to spin the jackpot wheel and win golden spins, and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
+  "version": "0.5.0",
   "whatsNew": {
+    "0.5.0": "The jackpot is now a show. Ring a 7 and the table goes black, the ring turns into a wheel and a light runs round to pick a multiplier: your jackpot pays 2, 3, 5 or 10 times over. Then you get five golden spins, free, where every win pays seven times as much.",
     "0.4.0": "A smarter look: the table now has gold linework printed on the felt and a spotlight on the board, the gems sit with a soft shadow, and every menu is a row of brass plaques with the chosen one in polished gold. Lucky Hex also has a proper phone layout: hold your phone upright and the numbers sit above the board with the spin direction button under your thumb.",
     "0.3.1": "Fixed the title screen showing \"Best NaN\" if you had played an older version. The dashed gem that marks a ring one gem short is now drawn in the colour the ring needs, with a line beside the board saying what it is.",
     "0.3.0": "Lucky Hex is now one simple game: twenty-five spins, win as much as you can. Lucky 7s pay seven times, a ring round a 7 wins the jackpot and three stars start free spins. Everything else is gone. There is a new emerald table look, and How to play on the title screen and in the pause menu.",

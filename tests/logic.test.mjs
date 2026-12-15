@@ -113,10 +113,42 @@ test('six of a colour in a ring round a 7 wins the jackpot, which then starts ag
   assert.ok(groupAt(plainRing.steps, neighbors(6, 5)[0]).ring, 'a ring round any other gem still pays as a ring')
 
   const lucky = ring('seven')
-  assert.equal(award(lucky.steps).jackpot, 900000)
-  assert.ok(lucky.s.winnings >= 900000)
+  const [wheel] = award(lucky.steps).wheels
+  assert.ok(TUNING.jackpotWheel.includes(wheel.mult), 'the wheel stops on one of its six gems')
+  assert.equal(wheel.mult, TUNING.jackpotWheel[wheel.index])
+  assert.equal(award(lucky.steps).jackpot, 900000 * wheel.mult, 'the pot pays as many times over as the wheel says')
+  assert.ok(lucky.s.winnings >= 900000 * wheel.mult)
   assert.ok(lucky.s.jackpot < 900000)
   assert.equal(lucky.s.stats.jackpots, 1)
+})
+
+test('a jackpot starts golden spins: free, every win seven times over, and free spins wait for them', () => {
+  const s = createSession(11)
+  plain(s)
+  set(s, neighbors(6, 5), 5)
+  s.board[6][5].s = 'seven'
+  s.stars = TUNING.starsNeed // free spins are due, but the golden spins come first
+  const steps = settle(s, [[6, 5]])
+  assert.equal(steps.find((x) => x.type === 'goldenStart').spins, TUNING.goldenSpins)
+  assert.equal(s.golden.left, TUNING.goldenSpins)
+  assert.equal(s.free, null)
+  const spinsLeft = s.spinsLeft
+  let ended = null
+  let n = 0
+  for (; n < 50 && s.golden; n++) {
+    const m = bestSpin(s)
+    const res = spin(s, m.junction, m.dir)
+    const first = res.steps.find((x) => x.type === 'clear')
+    assert.equal(first.mult, TUNING.goldenMult, 'a golden win pays seven times over')
+    ended = res.steps.find((x) => x.type === 'goldenEnd') || ended
+    if (res.steps.some((x) => x.type === 'goldenStart')) break // another jackpot: not what this test is about
+  }
+  if (!s.golden) {
+    assert.equal(n, TUNING.goldenSpins)
+    assert.ok(ended && ended.total > 0)
+    assert.ok(s.free, 'the free spins that were due start once the golden spins end')
+  }
+  assert.equal(s.spinsLeft, spinsLeft, 'golden spins never cost a spin')
 })
 
 test('a ring one gem short is pointed out, with the gap that would finish it', () => {
