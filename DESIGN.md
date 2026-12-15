@@ -1,6 +1,6 @@
 # Lucky Hex: design brief
 
-*Status: approved by the owner on 2026-12-15, phase 1 built for testing.*
+*Status: approved by the owner on 2026-12-15. Phase 1 was played by the owner; 0.2.0 is the rework that followed.*
 
 **Pitch:** a glossy hex puzzle in a gold-and-velvet slot cabinet. Spin three gems at a time to match colours, steer symbol tiles into big clusters, and ride tumbles and free spins to enormous payouts.
 
@@ -31,7 +31,7 @@
 ## Core loop
 
 - **Seconds:** choose a junction → spin → clusters clear → tiles tumble and may win again → payout.
-- **Minutes:** Classic: spend credits, earn them back with big wins, level up (bigger bet, more paylines, then more colours). High Roller: beat the round's target in a few spins, then pick a feature on the bonus reels.
+- **Minutes:** Classic: spend credits, earn them back only with what you set up (a cluster of five or more, a ring, a level), level up. High Roller: choose a bet each spin, beat the round's target in a few spins, cash out or let the surplus ride, then pick a feature on the bonus reels.
 - **Across sessions:** best winnings per mode and best High Roller round.
 
 ## The 8 formal elements
@@ -40,25 +40,43 @@
 |---|---|
 | Players | One |
 | Objective | Classic: the biggest winnings before the credits run out. High Roller: clear as many rounds as possible |
-| Procedures | Spin a trio right or left; nudge a reel (column) down one; pick a feature between rounds |
+| Procedures | Spin a trio right or left; nudge a reel (column) down one; hold a gem (Classic); set the bet (High Roller); cash out or let it ride and pick a feature between rounds |
 | Rules | Three gems of a colour meeting at a junction win and clear; a spin turns until it wins, and if no position wins it comes back and costs nothing. See *Rules* below |
-| Resources | Credits (Classic), spins (High Roller), nudges, the Scatter meter, the multiplier |
+| Resources | Credits and a hold (Classic), spins and the bet (High Roller), nudges, the Scatter meter, the multiplier |
 | Conflict | The cost of every spin against what it pays; more colours as the session goes on |
 | Boundaries | A 9×8 hex board, one screen |
 | Outcome | Bust, with winnings, biggest payout, longest tumble and free-spin rounds on the results |
 
 ### Rules (numbers are in `logic.js`, `TUNING`)
 
-- **Line win:** `50 × n × (n − 2)` for a cluster of n, times the bet.
+The two modes share the board and the symbols and differ on purpose: **Classic is the planning game** (the owner found phase 1 "way too easy… big combos always happened, instead of me setting it up"), **High Roller is the slot machine**.
+
+Shared:
+
 - **7:** its cluster pays ×7. **BAR:** +500. **Wild:** any colour. **Scatter (star):** fills the free-spins meter.
-- **Tumble:** each tumble in a spin adds one to the multiplier.
-- **Payline:** a cluster touching a lit row pays double.
-- **Ring:** six of a colour round another gem pays triple and turns the centre Wild. Round a 7 it pays the **jackpot**, which grows with every payout.
-- **Win tiers** by gems cleared in one spin: Nice (9, ×2), Big (15, ×3, +1 credit), Mega (24, ×5, +2 credits).
-- **Free spins:** three Scatters start 8 spins that cost nothing. The multiplier starts at ×2, rises with every winning spin and never resets; each Scatter cleared adds one more spin. *Changed from the brief:* Scatters fill a meter over several spins rather than needing three in one spin, which almost never happened; and a retrigger is +1, because +2 made the bonus endless.
+- **Ring:** six of a colour round another gem turns the centre Wild. Round a 7 it pays the **jackpot**, which grows with every payout.
+- **Near miss:** a ring one gem short has its gap pulse, with a two-note tell when one appears. It changes no rule.
+- **Win tiers** by gems cleared in one spin: Nice (9, ×2), Big (15, ×3), Mega (24, ×5).
+- **Free spins:** three Scatters start 8 spins that cost nothing. The multiplier starts at ×2, rises with every winning spin and never resets; each Scatter cleared adds one more spin. Scatters fill a meter over several spins, and a retrigger is +1 (+2 made the bonus endless).
 - **Nudge:** slide a reel down one, the bottom gem coming round to the top. Costs a nudge, never a spin.
-- **Classic:** 15 credits; a winning spin costs one; each level adds 3 credits and a bigger bet. A sixth gem colour joins at level 3 and a seventh at level 7, so matches get rarer.
-- **High Roller:** 8 spins a round; the target grows about 2.1× a round. Ten features on the bonus reels, with one Hold and respin.
+- **Rotation:** a trio turns until it matches and you choose the direction, as in the genre's original. The owner considered single steps on 2026-12-15 and kept this.
+
+Classic:
+
+- **Six colours** from the start and a seventh at level 5, so a tumble rarely chains by luck.
+- **Line win** is steep: 3 → 100, 4 → 300, 5 → 800, 6 → 2,000, 7 → 5,000, then +1,500 a gem. A ring pays ×5.
+- **Chain multiplier:** +1 on every second tumble. **Bet:** the level number. **Payline:** a cluster touching a lit row pays double.
+- **Credits:** 12 to start; a winning spin costs one. Back only for what was built: +1 for a cluster of five or more, +2 for a ring, +2 a level. None during free spins.
+- **Hold:** once a level, hold a gem. Until the next winning spin has played out it takes no part in a match, can't be spun or nudged and stays in its cell while the others fall. A hold that would leave no winning spin is refused.
+
+High Roller:
+
+- **Five colours**, a sixth at round 3 and a seventh at round 7. Line win `50 × n × (n − 2)`; a ring pays ×3; every tumble adds one to the multiplier.
+- **Bets:** Bet One is free and lights the ×2 line; Bet Two costs 4% of the round's target per winning spin and adds the ×3 line; Bet Max costs 20% and adds the top line. The bet comes out of the winnings. A spin that wins nothing costs nothing.
+- **Line ladder:** a cluster that crosses several live lines multiplies them (×2 × ×3 = ×6). The top line starts at ×5 and gains +1 for every round cleared.
+- **Bet Max only:** a ring round a 7 pays the jackpot (at a lower bet the ring pays and the 7 stays), and Scatters pay wherever they sit (2 → 150, 3 → 400, 4 → 1,000, 5 → 2,500, times the bet).
+- **Cash out or let it ride:** after a round, up to a quarter of the next target can ride from the surplus as a head start. A bust takes it back.
+- 8 spins a round; the target grows about 2.4× a round. Ten features on the bonus reels, with one Hold and respin. *Extra Payline* adds a ×2 line that is live at every bet.
 
 ## Controls
 
@@ -66,7 +84,9 @@
 |---|---|---|---|---|
 | Choose a junction | Stick or d-pad | Arrows / WASD | Move the pointer | Touch and slide |
 | Spin right | A or RB | Space or E | Click | Lift the finger |
-| Spin left | B, X or LB | Backspace, Shift or Q | Right-click | The Spins button flips the direction |
+| Spin left | B or LB | Backspace or Q | Right-click | The Spins button flips the direction |
+| Hold a gem (Classic) | X, then a direction and A | Shift, then arrows and Space | Hold button, then a gem | Hold button, then a gem |
+| Change the bet (High Roller) | X | Shift | Bet button | Bet button |
 | Nudge | Y, then left/right and A | F, then arrows and Space | Nudge button, then a reel | Nudge button, then a reel |
 | Pause | Start | Esc | Pause button | Pause button |
 
@@ -86,7 +106,7 @@ Generated: a rising chime per tumble, coin ticks while numbers count, fanfares p
 
 ## Scope
 
-- **v1 (built):** Classic and High Roller; 7, BAR, Wild, Scatter; tumbles; paylines; ring and jackpot; win tiers; free spins; nudge; bonus reels with Hold; best scores.
+- **v1 (built):** Classic and High Roller; 7, BAR, Wild, Scatter; tumbles; paylines and the line ladder; bets; ring and jackpot; win tiers; free spins; nudge; hold; near-miss tells; cash out or let it ride; bonus reels with Hold; best scores.
 - **Stretch:** a phone layout (portrait); a daily seeded jackpot to compare; more features; a tutorial session; rumble.
 
 ## Definition of done
@@ -106,8 +126,10 @@ Generated: a rising chime per tumble, coin ticks while numbers count, fanfares p
 ## Open questions / assumptions
 
 - Classic's pressure is credits (the owner has not confirmed this over a timer).
-- Balance comes from a greedy simulated player: about 70 spins a Classic session, about round 10 in High Roller. Real players will differ.
+- Balance comes from simulated players. Classic: a greedy one lasts about 29 winning spins and reaches level 3 with about 500,000; one that takes any win lasts about 22 and makes under half that. High Roller: about round 9 at Bet One and round 12 at Bet Max, which wins far more. Real players will differ, and a player who plans should beat the greedy one.
+- Bet Two is the weak bet in the simulation (it costs more than its one extra line returns to a player who doesn't aim for it). Left as is until a person has tried it.
 
 ## Changelog
 
+- 0.2.0: after the owner's first playtest. Classic reworked into a planning game (six colours, steep cluster pay, slower chain multiplier, flat bet, credits only for set-ups, Hold). High Roller gains bets and the line ladder, Bet Max jackpot and Scatter pays, cash out or let it ride. Near-miss tells in both.
 - 0.1.0: the first playable version.

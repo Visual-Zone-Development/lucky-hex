@@ -1,7 +1,7 @@
 // Run with: node --test tests/
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSession, spin, nudge, findWins, hasMoves, bestSpin, rollFeatures, takeFeature, JUNCTIONS, COLS, ROWS, TUNING, neighbors } from '../logic.js'
+import { createSession, spin, nudge, hold, setBet, wager, lines, nearMisses, rideOffer, findWins, hasMoves, bestSpin, rollFeatures, takeFeature, JUNCTIONS, COLS, ROWS, TUNING, neighbors } from '../logic.js'
 
 const plain = (s, color = (c, r) => (c * 2 + r * 3 + (c % 2)) % 5) => {
   // A board with no wins: colours laid out so no three that meet agree.
@@ -196,4 +196,183 @@ test('High Roller busts when the spins run out under the target', () => {
   s.target = Infinity
   for (let i = 0; i < 500 && !s.over; i++) { const b = bestSpin(s); spin(s, b.junction, b.dir) }
   assert.ok(s.over)
+})
+
+// ---- Classic: credits come back only for what was built
+
+const awardOf = (steps) => steps.find((x) => x.type === 'award')
+const farTrio = (pred) => JUNCTIONS.find((x) => x.cells.every(([c, r]) => pred(c, r))).cells
+
+test('Classic: a cluster of three pays no credit back, a cluster of five pays one', () => {
+  const run = (extra) => {
+    const s = createSession('classic', 9)
+    plain(s)
+    s.paylines = []
+    // A gem and the next few round it: every neighbouring pair makes a trio with the centre.
+    const cells = [[6, 5]]
+    const all = [[6, 5], ...neighbors(6, 5).slice(0, 2 + extra)]
+    set(s, all, 5) // a colour the plain board doesn't use, so nothing joins it by chance
+    const credits = s.credits
+    const steps = settleBoard(s, all)
+    const first = groupAt(steps, cells[0])
+    return { size: first.cells.length, credits: first.credits, spent: credits - s.credits }
+  }
+  const three = run(0)
+  assert.equal(three.size, 3)
+  assert.equal(three.credits, 0)
+  const five = run(2)
+  assert.ok(five.size >= TUNING.classic.setupSize)
+  assert.equal(five.credits, TUNING.classic.setupCredits)
+})
+
+test('Classic: one cluster of six pays more than four clusters of three', () => {
+  const pay = TUNING.lineWin.classic
+  assert.ok(pay(6) > 4 * pay(3))
+})
+
+test('Classic: a held gem sits out, cannot be spun, stays put and is let go after the next winning spin', () => {
+  const p = createSession('classic', 9)
+  plain(p)
+  const trio = farTrio((c, r) => r > 5 && c > 5)
+  set(p, trio, 5)
+  assert.equal(findWins(p.board).groups.length, 1)
+  p.board[trio[0][0]][trio[0][1]].held = true
+  assert.equal(findWins(p.board).groups.length, 0, 'the held gem takes no part in a match')
+
+  const s = createSession('classic', 9)
+  const [hc, hr] = [4, 4]
+  const id = s.board[hc][hr].id
+  assert.ok(hold(s, hc, hr).ok)
+  assert.equal(s.holds, 0)
+  const j = JUNCTIONS.findIndex((x) => x.cells.some(([c, r]) => c === hc && r === hr))
+  assert.equal(spin(s, j, 1).ok, false, 'its trio cannot be spun')
+  assert.equal(nudge(s, hc).ok, false, 'its reel cannot be nudged')
+  assert.equal(hold(s, 0, 0).ok, false, 'one hold at a time')
+  const b = bestSpin(s)
+  const out = spin(s, b.junction, b.dir)
+  assert.ok(out.ok)
+  assert.ok(out.steps.some((x) => x.type === 'release'))
+  if (!out.steps.some((x) => x.type === 'reshuffle')) assert.equal(s.board[hc][hr].id, id, 'it stayed in its cell')
+  assert.ok(!s.board[hc][hr].held)
+})
+
+test('a ring one gem short is pointed out, with the gap that would finish it', () => {
+  const s = createSession('classic', 11)
+  plain(s)
+  const ring = neighbors(4, 4)
+  set(s, ring.slice(0, 5), 1)
+  s.board[ring[5][0]][ring[5][1]].c = 3
+  const near = nearMisses(s.board).find((n) => n.center[0] === 4 && n.center[1] === 4)
+  assert.ok(near)
+  assert.deepEqual(near.gap, ring[5])
+  assert.equal(near.color, 1)
+})
+
+// ---- High Roller: betting the lines
+
+test('High Roller: a bigger bet lights more lines, and the top line grows with the rounds', () => {
+  const s = createSession('roller', 4)
+  assert.equal(lines(s).filter((l) => l.live).length, 1)
+  setBet(s, 3)
+  assert.equal(lines(s).filter((l) => l.live).length, 3)
+  const top = lines(s).find((l) => l.row === TUNING.ladder[2].row).mult
+  s.round = 4
+  assert.equal(lines(s).find((l) => l.row === TUNING.ladder[2].row).mult, top + 3 * TUNING.ladder[2].grows)
+})
+
+test('High Roller: a cluster that crosses two live lines multiplies them', () => {
+  const run = (level) => {
+    const s = createSession('roller', 9)
+    plain(s)
+    setBet(s, level)
+    // A column of gems from the ×2 line (row 3) down to the ×3 line (row 5), made a cluster by a neighbour.
+    const cells = [[4, 3], [4, 4], [4, 5], [5, 3], [5, 4]]
+    set(s, cells, 0)
+    const steps = settleBoard(s, cells)
+    return groupAt(steps, [4, 4])
+  }
+  const one = run(1)
+  const two = run(2)
+  assert.equal(one.lineMult, TUNING.ladder[0].mult)
+  assert.equal(two.lineMult, TUNING.ladder[0].mult * TUNING.ladder[1].mult)
+  assert.equal(two.payout, (one.payout / one.lineMult) * two.lineMult)
+})
+
+test('High Roller: the bet comes out of the winnings on a winning spin, and Bet One is free', () => {
+  const s = createSession('roller', 4)
+  assert.equal(wager(s), 0)
+  setBet(s, 3)
+  const cost = wager(s)
+  assert.equal(cost, Math.round((s.target * TUNING.bets[2].cost) / 10) * 10)
+  s.winnings = 100000
+  const b = bestSpin(s)
+  const award = awardOf(spin(s, b.junction, b.dir).steps)
+  assert.equal(award.wager, cost)
+  assert.equal(s.winnings, 100000 - cost + award.payout)
+})
+
+test('High Roller: a ring round a 7 pays the jackpot only at Bet Max', () => {
+  const ring = (level) => {
+    const s = createSession('roller', 11)
+    plain(s)
+    setBet(s, level)
+    set(s, neighbors(6, 5), 1)
+    Object.assign(s.board[6][5], { c: 3, s: 'seven' })
+    s.jackpot = 900000
+    const steps = settleBoard(s, [[6, 5]])
+    return { s, steps }
+  }
+  const low = ring(1)
+  assert.equal(awardOf(low.steps).jackpot, 0)
+  assert.ok(low.steps.some((x) => x.type === 'jackpotMissed'))
+  assert.equal(low.s.stats.jackpots, 0)
+  const max = ring(3)
+  assert.equal(awardOf(max.steps).jackpot, 900000)
+})
+
+test('High Roller: at Bet Max, Scatters pay wherever they sit', () => {
+  const run = (level) => {
+    const s = createSession('roller', 9)
+    plain(s)
+    setBet(s, level)
+    for (const [c, r] of [[0, 0], [8, 0], [0, 7]]) s.board[c][r].s = 'scatter'
+    const cells = farTrio((c, r) => r > 5 && c > 5)
+    set(s, cells, 0)
+    return settleBoard(s, cells).find((x) => x.type === 'scatterPay')
+  }
+  assert.equal(run(1), undefined)
+  const paid = run(3)
+  assert.equal(paid.cells.length, 3)
+  assert.equal(paid.payout, TUNING.scatterPay[3])
+})
+
+test('High Roller: a surplus let ride is a head start next round, and a bust takes it back', () => {
+  const clear = (ride) => {
+    const s = createSession('roller', 4)
+    s.winnings = 50000
+    s.roundWinnings = s.target + 1000
+    const b = bestSpin(s)
+    spin(s, b.junction, b.dir)
+    while (s.free) { const m = bestSpin(s); spin(s, m.junction, m.dir) }
+    const offer = rideOffer(s)
+    assert.ok(offer > 0)
+    takeFeature(s, rollFeatures(s)[0], ride)
+    return { s, offer }
+  }
+  const cash = clear(false)
+  assert.equal(cash.s.roundWinnings, 0)
+  const rode = clear(true)
+  assert.equal(rode.s.roundWinnings, rode.offer)
+  assert.ok(rode.offer <= TUNING.roller.target(2) * TUNING.rideCap)
+  // Bust the round: what rode is lost.
+  const s = rode.s
+  s.target = Infinity
+  let lost = 0
+  for (let i = 0; i < 500 && !s.over; i++) {
+    const b = bestSpin(s)
+    const bust = spin(s, b.junction, b.dir).steps.find((x) => x.type === 'bust')
+    if (bust) lost = bust.lost
+  }
+  assert.ok(s.over)
+  assert.equal(lost, rode.offer)
 })

@@ -7,21 +7,43 @@ export const ROWS = 8
 
 /** Every number worth tuning. */
 export const TUNING = {
-  colors: 5, // gem colours at the start
-  // The round (High Roller) or level (Classic) each extra colour joins at: matches get rarer.
-  moreColors: [3, 7],
+  // Gem colours at the start, and the level (Classic) or round (High Roller) each extra one joins
+  // at. Classic starts with more, so a tumble rarely chains by luck and a long chain was built.
+  colors: { classic: 6, roller: 5 },
+  moreColors: { classic: [5], roller: [3, 7] },
   // Symbols come from a shuffled bag, so a dry spell has a known end: per 40 new tiles.
   bag: { seven: 2, bar: 3, scatter: 2, wild: 1, size: 40 },
-  lineWin: (n) => 50 * n * (n - 2), // 3 → 150, 4 → 400, 5 → 750, 6 → 1200
+  // What a cluster of n gems pays before the bet and multipliers. Classic is steep: one cluster
+  // of six beats four of three.
+  lineWin: {
+    classic: (n) => [100, 300, 800, 2000][n - 3] ?? 5000 + (n - 7) * 1500,
+    roller: (n) => 50 * n * (n - 2) // 3 → 150, 4 → 400, 5 → 750, 6 → 1200
+  },
   barWin: 500,
   sevenMult: 7,
-  ringMult: 3, // a ring of six pays three times its line win
+  ringMult: { classic: 5, roller: 3 }, // a ring of six pays this many times its line win
+  tumbleEvery: { classic: 2, roller: 1 }, // tumbles per +1 of the chain multiplier
   paylineMult: 2,
+  // High Roller's bets. Each lights one more line of the ladder; a cluster that crosses several
+  // live lines multiplies them. cost is the share of the round's target a winning spin costs.
+  bets: [
+    { name: 'Bet One', cost: 0 },
+    { name: 'Bet Two', cost: 0.04 },
+    { name: 'Bet Max', cost: 0.2 }
+  ],
+  ladder: [
+    { row: 3, mult: 2 },
+    { row: 5, mult: 3 },
+    { row: 1, mult: 5, grows: 1 } // the top line gains this much for every round cleared
+  ],
+  // Bet Max only: Scatters pay wherever they sit, by how many are on the board.
+  scatterPay: { 2: 150, 3: 400, 4: 1000, 5: 2500 },
+  rideCap: 0.25, // let it ride: the most of the next target a surplus can cover
   // Win tiers by tiles cleared in one spin, tumbles included.
   tiers: [
-    { id: 'nice', name: 'Nice Win', tiles: 9, mult: 2, credits: 0 },
-    { id: 'big', name: 'Big Win', tiles: 15, mult: 3, credits: 1 },
-    { id: 'mega', name: 'Mega Win', tiles: 24, mult: 5, credits: 2 }
+    { id: 'nice', name: 'Nice Win', tiles: 9, mult: 2 },
+    { id: 'big', name: 'Big Win', tiles: 15, mult: 3 },
+    { id: 'mega', name: 'Mega Win', tiles: 24, mult: 5 }
   ],
   jackpotSeed: 25000,
   jackpotFeed: 0.2, // share of every payout added to the jackpot
@@ -30,22 +52,26 @@ export const TUNING = {
   freeRetrigger: 1, // extra free spins per Scatter cleared during the bonus
   freeMultStart: 2,
   classic: {
-    credits: 15,
+    credits: 12,
     nudges: 2,
+    holds: 1, // per level
     levelTiles: 45, // tiles to clear per level, times the level
-    levelCredits: 3,
-    bets: [1, 2, 3, 5, 8, 12, 20, 30, 50, 80, 120, 200, 300, 500, 800, 1200]
+    levelCredits: 2,
+    // Credits come back only for what was set up.
+    setupSize: 5, // a cluster this big pays a credit back
+    setupCredits: 1,
+    ringCredits: 2
   },
   roller: {
     spins: 8,
     nudges: 1,
-    target: (round) => Math.round((2500 * Math.pow(2.1, round - 1)) / 100) * 100
+    target: (round) => Math.round((2500 * Math.pow(2.4, round - 1)) / 100) * 100
   }
 }
 
 /** The features the bonus reels offer between High Roller rounds. */
 export const FEATURES = [
-  { id: 'payline', name: 'Extra Payline', text: 'One more payline for the rest of the session.' },
+  { id: 'payline', name: 'Extra Payline', text: 'One more ×2 line, live at every bet.' },
   { id: 'loose', name: 'Loose Slots', text: 'Two more spins every round.' },
   { id: 'sevens', name: 'Lucky Sevens', text: 'Twice as many 7s drop in.' },
   { id: 'wilds', name: 'Wild Reels', text: 'Three times as many Wilds drop in.' },
@@ -132,10 +158,11 @@ function newTile(s, plain = false) {
   return { id: nextId++, c: sym === 'wild' ? -1 : s.rng.int(s.colors), s: sym }
 }
 
-const same = (a, b) => a.c === -1 || b.c === -1 || a.c === b.c
+const same = (a, b) => !a.held && !b.held && (a.c === -1 || b.c === -1 || a.c === b.c)
 
 /** Whether three tiles make a win: all one colour, Wilds standing in for any. */
 function trioMatches(a, b, c) {
+  if (a.held || b.held || c.held) return false // a held gem sits out
   const colors = [a, b, c].filter((t) => t.c !== -1).map((t) => t.c)
   return colors.every((x) => x === colors[0])
 }
@@ -153,6 +180,7 @@ export function findWins(board) {
       const n = neighbors(c, r)
       if (n.some((x) => !x)) continue
       const tiles = n.map(([cc, rr]) => board[cc][rr])
+      if (board[c][r].held || tiles.some((t) => t.held)) continue
       const colors = tiles.filter((t) => t.c !== -1).map((t) => t.c)
       if (colors.length < 4 || !colors.every((x) => x === colors[0])) continue
       // A centre of the ring's own colour is a plain cluster of seven, not a ring.
@@ -186,6 +214,33 @@ export function findWins(board) {
   return { groups, rings }
 }
 
+/**
+ * Rings one gem short: five of the six round a cell agree. Changes no rule; the screen points
+ * them out so a set-up is easier to see. → [{ center, gap, color }]
+ */
+export function nearMisses(board) {
+  const out = []
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) {
+      const n = neighbors(c, r)
+      if (n.some((x) => !x)) continue
+      const tiles = n.map(([cc, rr]) => board[cc][rr])
+      if (tiles.some((t) => t.held)) continue
+      const count = {}
+      for (const t of tiles) if (t.c !== -1) count[t.c] = (count[t.c] || 0) + 1
+      const wilds = tiles.filter((t) => t.c === -1).length
+      for (const [color, k] of Object.entries(count)) {
+        if (k + wilds !== 5 || k < 3) continue
+        const i = tiles.findIndex((t) => t.c !== -1 && t.c !== +color)
+        out.push({ center: [c, r], gap: n[i], color: +color })
+      }
+    }
+  }
+  return out
+}
+
+const junctionHeld = (board, j) => j.cells.some(([c, r]) => board[c][r].held)
+
 const hasWins = (board) => {
   const w = findWins(board)
   return w.groups.length > 0 || w.rings.length > 0
@@ -204,6 +259,7 @@ function rotate(board, j, turns) {
 /** Whether any spin on the board would win. */
 export function hasMoves(board) {
   for (const j of JUNCTIONS) {
+    if (junctionHeld(board, j)) continue
     for (let t = 1; t <= 2; t++) {
       rotate(board, j, 1)
       if (hasWins(board)) {
@@ -251,7 +307,7 @@ export function createSession(mode = 'classic', seed = Date.now()) {
     rng: createRng(seed),
     board: [],
     bag: [],
-    colors: TUNING.colors,
+    colors: TUNING.colors[mode],
     features: {},
     featureList: [],
     winnings: 0,
@@ -271,13 +327,17 @@ export function createSession(mode = 'classic', seed = Date.now()) {
     roundWinnings: 0,
     target: 0,
     awaitingFeature: false,
-    nudges: 0
+    nudges: 0,
+    betLevel: 1, // 1 Bet One, 2 Bet Two, 3 Bet Max
+    ride: 0, // a surplus let ride: a head start this round, lost on a bust
+    holds: 0
   }
   if (mode === 'roller') {
     s.credits = 0
     startRound(s)
   } else {
     s.nudges = TUNING.classic.nudges
+    s.holds = TUNING.classic.holds
   }
   fillBoard(s)
   return s
@@ -286,19 +346,67 @@ export function createSession(mode = 'classic', seed = Date.now()) {
 function startRound(s) {
   s.spinsLeft = TUNING.roller.spins + (s.features.loose || 0) * 2
   s.nudges = TUNING.roller.nudges + (s.features.nudge || 0)
-  s.roundWinnings = 0
   s.target = TUNING.roller.target(s.round)
-  s.colors = colorsAt(s.round)
+  s.roundWinnings = s.ride
+  s.colors = colorsAt('roller', s.round)
 }
 
-const colorsAt = (n) => TUNING.colors + TUNING.moreColors.filter((x) => n >= x).length
+const colorsAt = (mode, n) => TUNING.colors[mode] + TUNING.moreColors[mode].filter((x) => n >= x).length
+
+/**
+ * The paylines as they stand: [{ row, mult, live, bet }]. Classic's are all live. High Roller's
+ * ladder lines are live up to the bet; bet is the bet level that lights a line (0: always).
+ */
+export function lines(s) {
+  if (s.mode === 'classic') return s.paylines.map((row) => ({ row, mult: TUNING.paylineMult, live: true, bet: 0 }))
+  const out = TUNING.ladder.map((l, i) => ({ row: l.row, mult: l.mult + (l.grows || 0) * (s.round - 1), live: i < s.betLevel, bet: i + 1 }))
+  const spare = [6, 2, 4, 0, 7]
+  for (let i = 0; i < Math.min(spare.length, s.features.payline || 0); i++) out.push({ row: spare[i], mult: TUNING.paylineMult, live: true, bet: 0 })
+  return out
+}
+
+/** What the lines multiply a cluster by. High Roller multiplies every live line crossed; Classic pays one. */
+function lineMult(s, cells) {
+  const hit = lines(s).filter((l) => l.live && cells.some(([, r]) => r === l.row))
+  if (s.mode === 'classic') return hit.length ? TUNING.paylineMult : 1
+  return hit.reduce((a, l) => a * l.mult, 1)
+}
+
+/** High Roller: what a winning spin costs at the bet as it stands. */
+export function wager(s) {
+  if (s.mode !== 'roller') return 0
+  const cost = TUNING.bets[s.betLevel - 1].cost
+  return cost ? Math.round((s.target * cost) / 10) * 10 : 0
+}
+
+/** High Roller: choose the bet, 1 to 3. */
+export function setBet(s, level) {
+  if (s.mode !== 'roller' || s.over || s.free) return false
+  s.betLevel = Math.max(1, Math.min(TUNING.bets.length, level))
+  return true
+}
+
+/**
+ * Classic: hold a gem. Until the next winning spin has finished it takes no part in a match,
+ * can't be spun or nudged and stays where it is while the others fall.
+ */
+export function hold(s, c, r) {
+  if (s.mode !== 'classic' || s.over || s.holds <= 0 || !inBoard(c, r) || s.board[c][r].held) return { ok: false, steps: [] }
+  if (s.board.some((col) => col.some((t) => t.held))) return { ok: false, steps: [] }
+  s.board[c][r].held = true
+  s.holds--
+  if (!hasMoves(s.board)) {
+    // Never hold the game into a corner.
+    s.board[c][r].held = false
+    s.holds++
+    return { ok: false, steps: [] }
+  }
+  return { ok: true, steps: [{ type: 'hold', cell: [c, r] }] }
+}
 
 /** The stake every line win is multiplied by. */
 export function bet(s) {
-  if (s.mode === 'classic') {
-    const b = TUNING.classic.bets
-    return b[Math.min(s.level, b.length) - 1]
-  }
+  if (s.mode === 'classic') return s.level
   return s.round * (s.features.stakes ? Math.pow(2, s.features.stakes) : 1)
 }
 
@@ -317,11 +425,25 @@ function resolve(s, steps) {
   let tumble = 0
   let jackpotPaid = 0
   let scatters = 0
+  let setups = 0 // credits earned by clusters and rings that had to be built
+  const rules = { lineWin: TUNING.lineWin[s.mode], ringMult: TUNING.ringMult[s.mode], every: TUNING.tumbleEvery[s.mode] }
+  const max = s.mode === 'roller' && s.betLevel === TUNING.bets.length
+  if (max) {
+    // Bet Max: Scatters pay wherever they sit.
+    const cells = []
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (s.board[c][r].s === 'scatter') cells.push([c, r])
+    const base = TUNING.scatterPay[Math.min(5, cells.length)]
+    if (base) {
+      const win = base * bet(s) * baseMult(s)
+      payout += win
+      steps.push({ type: 'scatterPay', cells, payout: win })
+    }
+  }
   for (;;) {
     const wins = findWins(s.board)
     if (!wins.groups.length && !wins.rings.length) break
     tumble++
-    const tumbleMult = 1 + (tumble - 1) * (s.features.hot ? 2 : 1)
+    const tumbleMult = 1 + Math.floor((tumble - 1) / rules.every) * (s.features.hot ? 2 : 1)
     const mult = baseMult(s) * tumbleMult
     const stake = bet(s)
     const clear = new Map() // key → [c, r]
@@ -331,11 +453,13 @@ function resolve(s, steps) {
       const ts = cells.map(([c, r]) => s.board[c][r])
       const sevens = ts.filter((t) => t.s === 'seven').length
       const bars = ts.filter((t) => t.s === 'bar').length
-      const onLine = cells.some(([, r], i) => s.paylines.includes(r))
-      let win = TUNING.lineWin(cells.length) * (ring ? TUNING.ringMult : 1) + bars * TUNING.barWin * (s.features.bartab ? 3 : 1)
-      win *= stake * mult * (sevens ? TUNING.sevenMult * sevens : 1) * (onLine ? TUNING.paylineMult : 1)
+      const onLine = lineMult(s, cells)
+      let win = rules.lineWin(cells.length) * (ring ? rules.ringMult : 1) + bars * TUNING.barWin * (s.features.bartab ? 3 : 1)
+      win *= stake * mult * (sevens ? TUNING.sevenMult * sevens : 1) * onLine
       const color = ts.find((t) => t.c !== -1)?.c ?? -1
-      groups.push({ cells, color, payout: win, sevens, bars, payline: onLine, ring: !!ring })
+      const credits = s.mode !== 'classic' || s.free ? 0 : ring ? TUNING.classic.ringCredits : cells.length >= TUNING.classic.setupSize ? TUNING.classic.setupCredits : 0
+      setups += credits
+      groups.push({ cells, color, payout: win, sevens, bars, payline: onLine > 1, lineMult: onLine, ring: !!ring, credits })
       payout += win
       for (const cell of cells) clear.set(key(cell[0], cell[1]), cell)
     }
@@ -344,7 +468,11 @@ function resolve(s, steps) {
       // A ring whose tiles are all in a cluster already was paid as that cluster.
       const fresh = ring.cells.filter(([c, r]) => !clear.has(key(c, r)))
       const center = s.board[ring.center[0]][ring.center[1]]
-      if (center.s === 'seven') {
+      if (center.s === 'seven' && s.mode === 'roller' && !max) {
+        // Only Bet Max can win the jackpot: the ring pays, the 7 stays for another try.
+        if (fresh.length) pay(ring.cells, true)
+        steps.push({ type: 'jackpotMissed', center: ring.center })
+      } else if (center.s === 'seven') {
         jackpotPaid += s.jackpot
         s.jackpot = TUNING.jackpotSeed
         s.stats.jackpots++
@@ -370,16 +498,22 @@ function resolve(s, steps) {
     const moves = []
     const spawns = []
     for (let c = 0; c < COLS; c++) {
+      // A held gem stays in its cell; the others close up round it.
       const kept = []
-      for (let r = ROWS - 1; r >= 0; r--) if (!clear.has(key(c, r))) kept.push({ tile: s.board[c][r], from: r })
-      const gone = ROWS - kept.length
+      const slots = []
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (s.board[c][r].held) continue
+        slots.push(r)
+        if (!clear.has(key(c, r))) kept.push({ tile: s.board[c][r], from: r })
+      }
+      const gone = slots.length - kept.length
       for (let i = 0; i < kept.length; i++) {
-        const to = ROWS - 1 - i
+        const to = slots[i]
         s.board[c][to] = kept[i].tile
         if (kept[i].from !== to) moves.push({ id: kept[i].tile.id, col: c, from: kept[i].from, to })
       }
       for (let i = 0; i < gone; i++) {
-        const to = gone - 1 - i
+        const to = slots[slots.length - 1 - i]
         const tile = newTile(s)
         s.board[c][to] = tile
         spawns.push({ tile, col: c, to, drop: gone })
@@ -387,7 +521,7 @@ function resolve(s, steps) {
     }
     steps.push({ type: 'fall', moves, spawns })
   }
-  return { payout, tiles, tumble, jackpotPaid, scatters }
+  return { payout, tiles, tumble, jackpotPaid, scatters, setups }
 }
 
 /** What a finished spin pays and changes. `paid` is false for a nudge or a free spin. */
@@ -400,6 +534,7 @@ function settle(s, steps, res, { cost }) {
   s.stats.bestSpin = Math.max(s.stats.bestSpin, total)
   s.stats.bestTumble = Math.max(s.stats.bestTumble, res.tumble)
   let credits = 0
+  let bet$ = 0
   const inFree = !!s.free
   if (inFree) {
     s.free.total += total
@@ -410,14 +545,23 @@ function settle(s, steps, res, { cost }) {
   }
   if (s.mode === 'classic') {
     if (cost) s.credits -= 1
-    if (tier && !inFree) credits += tier.credits
+    credits = res.setups
     s.credits += credits
     s.levelTiles += res.tiles
   } else {
-    if (cost) s.spinsLeft -= 1
+    if (cost) {
+      s.spinsLeft -= 1
+      bet$ = Math.min(wager(s), s.winnings) // the bet comes out of the winnings
+      s.winnings -= bet$
+      s.roundWinnings -= bet$
+    }
     s.roundWinnings += total
   }
-  steps.push({ type: 'award', payout: total, base: res.payout, tier, credits, jackpot: res.jackpotPaid, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.scatters * TUNING.freeRetrigger : 0 })
+  if (cost || inFree) {
+    // The held gem is let go once a winning spin has played out.
+    for (const col of s.board) for (const t of col) if (t.held) (delete t.held, steps.push({ type: 'release', id: t.id }))
+  }
+  steps.push({ type: 'award', wager: bet$, payout: total, base: res.payout, tier, credits, jackpot: res.jackpotPaid, tumbles: res.tumble, tiles: res.tiles, retrigger: inFree ? res.scatters * TUNING.freeRetrigger : 0 })
 
   if (inFree) {
     s.free.left -= 1
@@ -438,10 +582,11 @@ function settle(s, steps, res, { cost }) {
       s.levelTiles -= need
       s.level++
       s.credits += TUNING.classic.levelCredits
-      s.colors = colorsAt(s.level)
+      s.holds = TUNING.classic.holds
+      s.colors = colorsAt('classic', s.level)
       if (s.level % 3 === 0) s.paylines = paylineRows(s.paylines.length + 1)
       if (s.level % 2 === 0) s.nudges++
-      steps.push({ type: 'level', level: s.level, bet: bet(s), credits: TUNING.classic.levelCredits, newColor: TUNING.moreColors.includes(s.level) })
+      steps.push({ type: 'level', level: s.level, bet: bet(s), credits: TUNING.classic.levelCredits, newColor: TUNING.moreColors.classic.includes(s.level) })
     }
     if (s.credits <= 0 && !s.free) {
       s.over = true
@@ -450,16 +595,27 @@ function settle(s, steps, res, { cost }) {
   } else if (!s.free) {
     if (s.roundWinnings >= s.target) {
       s.awaitingFeature = true
-      steps.push({ type: 'roundClear', round: s.round, spinsLeft: s.spinsLeft })
+      s.ride = 0 // what was riding is safe now
+      steps.push({ type: 'roundClear', round: s.round, spinsLeft: s.spinsLeft, surplus: rideOffer(s) })
     } else if (s.spinsLeft <= 0) {
       s.over = true
-      steps.push({ type: 'bust' })
+      const lost = Math.min(s.ride, s.winnings)
+      s.winnings -= lost
+      s.ride = 0
+      steps.push({ type: 'bust', lost })
     }
   }
   if (!s.over && !hasMoves(s.board)) {
     fillBoard(s)
     steps.push({ type: 'reshuffle' })
   }
+}
+
+/** High Roller, a round just cleared: what could be let ride into the next one. */
+export function rideOffer(s) {
+  if (!s.awaitingFeature) return 0
+  const cap = Math.floor(TUNING.roller.target(s.round + 1) * TUNING.rideCap)
+  return Math.max(0, Math.min(s.roundWinnings - s.target, cap))
 }
 
 /**
@@ -469,6 +625,7 @@ function settle(s, steps, res, { cost }) {
 export function spin(s, junction, dir = 1) {
   if (s.over || s.awaitingFeature) return { ok: false, steps: [] }
   const j = JUNCTIONS[junction]
+  if (junctionHeld(s.board, j)) return { ok: false, steps: [{ type: 'blocked', junction }] }
   const steps = []
   const step = dir > 0 ? 1 : 2 // two clockwise turns are one turn the other way
   let turns = 0
@@ -492,7 +649,7 @@ export function spin(s, junction, dir = 1) {
 
 /** Slide a column down one place, the bottom tile coming round to the top. Costs a nudge, never a spin. */
 export function nudge(s, col) {
-  if (s.over || s.awaitingFeature || s.nudges <= 0 || col < 0 || col >= COLS) return { ok: false, steps: [] }
+  if (s.over || s.awaitingFeature || s.nudges <= 0 || col < 0 || col >= COLS || s.board[col].some((t) => t.held)) return { ok: false, steps: [] }
   s.nudges--
   const column = s.board[col]
   column.unshift(column.pop())
@@ -520,9 +677,13 @@ export function rollFeatures(s, held = null) {
   return out
 }
 
-/** Take a feature and start the next round. */
-export function takeFeature(s, id) {
+/**
+ * Take a feature and start the next round. ride: let the surplus ride (a head start on the next
+ * target, lost on a bust) instead of cashing out.
+ */
+export function takeFeature(s, id, ride = false) {
   if (!s.awaitingFeature) return false
+  s.ride = ride ? rideOffer(s) : 0
   s.features[id] = (s.features[id] || 0) + 1
   s.featureList.push(id)
   if (id === 'payline') s.paylines = paylineRows(s.paylines.length + 1)
@@ -537,6 +698,7 @@ export function bestSpin(s) {
   let best = null
   for (let i = 0; i < JUNCTIONS.length; i++) {
     for (const dir of [1, -1]) {
+      if (junctionHeld(s.board, JUNCTIONS[i])) continue
       const step = dir > 0 ? 1 : 2
       let turns = 0
       for (let t = 1; t <= 2; t++) {

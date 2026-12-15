@@ -7,7 +7,7 @@ import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
 import { createSettingsScreen } from './settings.js'
 import { createTheme, createUI, wrapText } from './ui.js'
-import { COLS, ROWS, BOARD_W, BOARD_H, JUNCTIONS, FEATURES, TUNING as RULES, cellXY, createSession, spin, nudge, bet, baseMult, rollFeatures, takeFeature } from './logic.js'
+import { COLS, ROWS, BOARD_W, BOARD_H, JUNCTIONS, FEATURES, TUNING as RULES, cellXY, createSession, spin, nudge, bet, baseMult, rollFeatures, takeFeature, lines, wager, setBet, hold, nearMisses, rideOffer } from './logic.js'
 
 const ID = 'lucky-hex'
 const MIN_W = 1280
@@ -65,6 +65,9 @@ const state = {
   cursor: 0,
   nudgeMode: false,
   nudgeCol: 4,
+  holdMode: false,
+  holdCell: [0, 0],
+  near: [], // rings one gem short, pointed out on the board
   touchDir: 1,
   time: 0,
   shake: 0,
@@ -90,7 +93,7 @@ const titleMenu = createMenu(
       id: 'classic',
       label: 'Classic',
       verb: 'Play',
-      description: 'Every winning spin costs a credit. Big wins pay credits back. Play until you bust.',
+      description: 'Every winning spin costs a credit. Only clusters of five or more and rings pay credits back, so build before you spin.',
       get chips() {
         return save.data.best.classic ? [{ text: `Best ${fmt(save.data.best.classic)}`, accent: true }] : ['Endless']
       }
@@ -99,7 +102,7 @@ const titleMenu = createMenu(
       id: 'roller',
       label: 'High Roller',
       verb: 'Play',
-      description: 'Beat a payout target in a few spins, then pick a feature on the bonus reels. The stakes rise every round.',
+      description: 'Beat a payout target in a few spins. Bet more to light more paylines, then pick a feature on the bonus reels.',
       get chips() {
         return save.data.bestRound ? [{ text: `Best round ${save.data.bestRound}`, accent: true }] : ['Rounds']
       }
@@ -152,6 +155,8 @@ const pauseButton = () => ({ x: W - fit.safe.right - 88, y: fit.safe.top + 26, w
 const leftX = () => Math.max(fit.safe.left + 32, geom().x0 - 330)
 const rightX = () => geom().x0 + geom().bw + 50
 const nudgeButton = () => ({ x: leftX(), y: geom().y0 + geom().bh - 76, w: 250, h: 72 })
+// Above it, the mode's own button: Hold in Classic, the bet in High Roller.
+const specialButton = () => ({ x: leftX(), y: geom().y0 + geom().bh - 160, w: 250, h: 72 })
 const dirButton = () => ({ x: rightX(), y: geom().y0 + geom().bh - 76, w: 250, h: 72 })
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 fit.onResize(() => {
@@ -215,7 +220,11 @@ const sfx = {
   bust: () => [7, 4, 0, -5].forEach((n, k) => audio.tone({ freq: note(n - 12), dur: 0.3, type: 'sawtooth', gain: 0.09, delay: k * 0.18 })),
   nudge: () => audio.tone({ freq: 220, dur: 0.12, type: 'square', slide: -80, gain: 0.09 }),
   reel: () => audio.tone({ freq: 500 + Math.random() * 300, dur: 0.03, type: 'square', gain: 0.04 }),
-  stop: () => audio.tone({ freq: 180, dur: 0.1, type: 'square', gain: 0.12 })
+  stop: () => audio.tone({ freq: 180, dur: 0.1, type: 'square', gain: 0.12 }),
+  hold: () => [0, 12].forEach((n, k) => audio.tone({ freq: note(n), dur: 0.09, type: 'square', gain: 0.1, delay: k * 0.07 })),
+  bet: (level) => audio.tone({ freq: note([0, 4, 7][level - 1] + 12), dur: 0.1, type: 'square', gain: 0.1 }),
+  // A ring one gem short: the reels slow, two notes that don't resolve.
+  near: () => [11, 10].forEach((n, k) => audio.tone({ freq: note(n), dur: 0.34, type: 'sine', gain: 0.12, delay: 0.1 + k * 0.3 }))
 }
 // A lounge loop on the music bus: a walking bass with off-beat stabs. Free spins double its pace.
 const BASS = [0, 0, 7, 7, 5, 5, 7, 10, 0, 0, 7, 7, 3, 3, 5, 7]
@@ -368,11 +377,11 @@ function sprite(tile) {
 // ---------- a session on screen ----------
 function snapshot() {
   const s = state.session
-  return { credits: s.credits, level: s.level, round: s.round, spinsLeft: s.spinsLeft, roundWinnings: s.roundWinnings, target: s.target, scatter: s.scatter, nudges: s.nudges, bet: bet(s), mult: baseMult(s), free: s.free ? { ...s.free } : null, paylines: [...s.paylines], levelTiles: s.levelTiles }
+  return { credits: s.credits, level: s.level, round: s.round, spinsLeft: s.spinsLeft, roundWinnings: s.roundWinnings, target: s.target, scatter: s.scatter, nudges: s.nudges, bet: bet(s), mult: baseMult(s), free: s.free ? { ...s.free } : null, paylines: lines(s), levelTiles: s.levelTiles, holds: s.holds, betLevel: s.betLevel, wager: wager(s), ride: s.ride }
 }
 function rebuildView() {
   const s = state.session
-  view = s.board.map((col, c) => col.map((t, r) => ({ id: t.id, c: t.c, s: t.s, col: c, row: r, px: null, py: null, sc: 1, al: 1 })))
+  view = s.board.map((col, c) => col.map((t, r) => ({ id: t.id, c: t.c, s: t.s, held: !!t.held, col: c, row: r, px: null, py: null, sc: 1, al: 1 })))
 }
 function startSession(mode) {
   state.mode = mode
@@ -386,7 +395,7 @@ function startSession(mode) {
   toast = null
   anim = null
   reels = null
-  Object.assign(state, { screen: 'playing', phase: 'idle', nudgeMode: false, shake: 0, flash: 0, newBest: false, cursor: Math.floor(JUNCTIONS.length / 2) })
+  Object.assign(state, { screen: 'playing', phase: 'idle', nudgeMode: false, holdMode: false, near: nearMisses(state.session.board), shake: 0, flash: 0, newBest: false, cursor: Math.floor(JUNCTIONS.length / 2) })
   tip('start', input.mode === 'gamepad' || input.mode === 'keyboard' ? `Three gems of a colour that touch is a win. ${input.label('a')} spins right, ${input.label('b')} spins left.` : `${input.label('a')} where three gems meet to spin them. Three of a colour that touch is a win.`)
 }
 function pause() {
@@ -426,6 +435,11 @@ const TIPS = {
   wild: 'A Wild matches any colour.'
 }
 function tipsForBoard() {
+  if (!toast && save.data.seen.spun) {
+    const pad = input.mode === 'gamepad' || input.mode === 'keyboard'
+    if (state.mode === 'classic') tip('hold', `${pad ? input.label('x') : 'The Hold button'} holds a gem: it sits out the next winning spin and stays put while the others fall.`)
+    else tip('bet', `${pad ? input.label('x') : 'The Bet button'} changes your bet. A bigger bet lights more lines, and a cluster that crosses two lines multiplies them. Only Bet Max can win the jackpot.`)
+  }
   for (const col of view) for (const t of col) if (t.s && TIPS[t.s] && !save.data.seen[t.s] && !toast) tip(t.s, TIPS[t.s])
 }
 
@@ -442,6 +456,19 @@ function trySpin(dir) {
   if (res.ok) save.data.seen.spun = 1
   if (res.steps.length) play(res.steps)
 }
+function tryHold([c, r]) {
+  state.holdMode = false
+  const res = hold(state.session, c, r)
+  if (res.ok) play(res.steps)
+  else sfx.dud()
+}
+function cycleBet() {
+  const s = state.session
+  if (setBet(s, (s.betLevel % RULES.bets.length) + 1)) {
+    hud = snapshot()
+    sfx.bet(s.betLevel)
+  } else sfx.dud()
+}
 function tryNudge(col) {
   state.nudgeMode = false
   const res = nudge(state.session, col)
@@ -456,6 +483,9 @@ function nextStep() {
     state.phase = state.session.awaitingFeature ? 'reels' : 'idle'
     hud = snapshot()
     shown.target = state.session.winnings
+    const near = nearMisses(state.session.board)
+    if (near.length > state.near.length && !state.session.over) sfx.near()
+    state.near = near
     if (state.session.over) endSession()
     else tipsForBoard()
     return
@@ -470,6 +500,41 @@ function nextStep() {
       anim.data = { tiles: j.cells.map(([c, r]) => view[c][r]), from: j.cells.map(([c, r]) => cellPos(c, r)) }
       anim.dur = TUNING.rotateTime * st.turns
       st.win ? sfx.spin() : sfx.dud()
+      break
+    }
+    case 'blocked':
+      anim.dur = 0.1
+      sfx.dud()
+      break
+    case 'hold':
+      view[st.cell[0]][st.cell[1]].held = true
+      hud.holds = Math.max(0, hud.holds - 1)
+      anim.dur = 0.2
+      sfx.hold()
+      break
+    case 'release':
+      for (const col of view) for (const t of col) if (t) t.held = false
+      anim.dur = 0
+      break
+    case 'scatterPay': {
+      shown.target += st.payout
+      shown.spinTarget += st.payout
+      for (const [c, r] of st.cells) {
+        const p = cellPos(c, r)
+        for (let k = 0; k < 6 && particles.length < TUNING.maxParticles; k++) {
+          const a = Math.random() * 7
+          particles.push({ x: p.x, y: p.y, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160 - 80, t: 0, dur: 0.6, col: GOLD })
+        }
+      }
+      popups.push({ x: geom().x0 + geom().bw / 2, y: geom().y0 + geom().bh - 30, text: `+${fmt(st.payout)}`, tag: `${st.cells.length} SCATTERS PAY`, t: 0, dur: 1.2, size: 34, gold: true })
+      anim.dur = 0.45
+      sfx.tier(0)
+      break
+    }
+    case 'jackpotMissed': {
+      const p = cellPos(st.center[0], st.center[1])
+      popups.push({ x: p.x, y: p.y, text: 'BET MAX WINS THE JACKPOT', tag: '', t: 0, dur: 2, size: 28, gold: true })
+      anim.dur = 0
       break
     }
     case 'nudge': {
@@ -496,7 +561,7 @@ function nextStep() {
         const x = pts.reduce((a, p) => a + p.x, 0) / pts.length
         const y = pts.reduce((a, p) => a + p.y, 0) / pts.length
         if (g.jackpot) continue
-        const tags = [g.sevens ? `7 ×${RULES.sevenMult * g.sevens}` : '', g.payline ? 'PAYLINE ×2' : '', g.ring ? 'RING' : ''].filter(Boolean).join(' · ')
+        const tags = [g.sevens ? `7 ×${RULES.sevenMult * g.sevens}` : '', g.payline ? (state.mode === 'roller' ? `LINES ×${g.lineMult}` : 'PAYLINE ×2') : '', g.credits ? `+${g.credits} CREDIT${g.credits > 1 ? 'S' : ''}` : '', g.ring ? 'RING' : ''].filter(Boolean).join(' · ')
         popups.push({ x, y, text: `+${fmt(g.payout)}`, tag: tags, t: 0, dur: 1.1, size: Math.min(56, 30 + Math.log10(Math.max(10, g.payout)) * 3 + st.tumble * 2) })
         const col = g.color >= 0 ? GEMS[g.color][0] : GOLD
         const per = settings.data.quality === 'low' ? 2 : 5
@@ -521,7 +586,7 @@ function nextStep() {
         far = Math.max(far, m.to - m.from)
       }
       for (const sp of st.spawns) {
-        const t = { id: sp.tile.id, c: sp.tile.c, s: sp.tile.s, col: sp.col, row: sp.to, px: null, py: null, sc: 1, al: 1 }
+        const t = { id: sp.tile.id, c: sp.tile.c, s: sp.tile.s, held: false, col: sp.col, row: sp.to, px: null, py: null, sc: 1, al: 1 }
         view[sp.col][sp.to] = t
         list.push({ t, col: sp.col, to: sp.to, fromY: cellPos(sp.col, sp.to - sp.drop).y - 10 })
         far = Math.max(far, sp.drop)
@@ -532,7 +597,7 @@ function nextStep() {
     }
     case 'award': {
       hud = snapshot()
-      shown.target += st.payout - st.base
+      shown.target += st.payout - st.base - st.wager
       shown.spinTarget += st.payout - st.base
       if (st.jackpot) {
         banner = { title: 'JACKPOT', sub: `+${fmt(st.jackpot)}`, t: 0, dur: TUNING.jackpotTime, big: true }
@@ -541,7 +606,7 @@ function nextStep() {
         if (!settings.data.reducedShake) (state.shake = 0.9), (state.flash = 0.6)
       } else if (st.tier) {
         const i = RULES.tiers.indexOf(st.tier)
-        banner = { title: st.tier.name.toUpperCase(), sub: `×${st.tier.mult}  ·  +${fmt(st.payout)}${st.credits ? `  ·  +${st.credits} credit${st.credits > 1 ? 's' : ''}` : ''}`, t: 0, dur: TUNING.tierTime + i * 0.25, big: i === 2 }
+        banner = { title: st.tier.name.toUpperCase(), sub: `×${st.tier.mult}  ·  +${fmt(st.payout)}`, t: 0, dur: TUNING.tierTime + i * 0.25, big: i === 2 }
         anim.dur = banner.dur
         sfx.tier(i)
         if (!settings.data.reducedShake) state.flash = 0.25 + i * 0.12
@@ -563,7 +628,7 @@ function nextStep() {
       sfx.tier(2)
       break
     case 'level':
-      banner = { title: `LEVEL ${st.level}`, sub: `Bet ×${st.bet}  ·  +${st.credits} credits${st.newColor ? '  ·  a new gem joins the reels' : ''}`, t: 0, dur: 1.2 }
+      banner = { title: `LEVEL ${st.level}`, sub: `Bet ×${st.bet}  ·  +${st.credits} credits  ·  Hold is back${st.newColor ? '  ·  a new gem joins the reels' : ''}`, t: 0, dur: 1.2 }
       anim.dur = 1.2
       hud = snapshot()
       sfx.tier(0)
@@ -574,7 +639,7 @@ function nextStep() {
       sfx.tier(1)
       break
     case 'bust':
-      banner = { title: 'BUST', sub: state.mode === 'classic' ? 'Out of credits.' : 'Out of spins, short of the target.', t: 0, dur: 1.6, bad: true }
+      banner = { title: 'BUST', sub: state.mode === 'classic' ? 'Out of credits.' : st.lost ? `Short of the target. The ${fmt(st.lost)} you let ride is gone.` : 'Out of spins, short of the target.', t: 0, dur: 1.6, bad: true }
       anim.dur = 1.6
       sfx.bust()
       break
@@ -654,8 +719,14 @@ function tickAnim(dt) {
 // ---------- the bonus reels (High Roller, between rounds) ----------
 function reelMenu(kind) {
   const names = reels.offer.map((id) => FEATURES.find((f) => f.id === id).name)
+  const offer = rideOffer(state.session)
   const items =
-    kind === 'hold'
+    kind === 'ride'
+      ? [
+          { id: 'cash', label: 'Cash out' },
+          { id: 'ride', label: `Let ${fmt(offer)} ride` }
+        ]
+      : kind === 'hold'
       ? [...names.map((n, i) => ({ id: `hold${i}`, label: `Hold ${n}` })), { id: 'cancel', label: 'Back' }]
       : [...names.map((n, i) => ({ id: `take${i}`, label: `Take ${n}` })), ...(reels.respun ? [] : [{ id: 'respin', label: 'Hold one and respin' }])]
   reels.kind = kind
@@ -665,8 +736,10 @@ function openReels() {
   anim = null
   banner = null
   state.phase = 'reels'
-  reels = { offer: rollFeatures(state.session), respun: false, spinT: 1.5, held: -1, tick: 0 }
-  reelMenu('take')
+  reels = { offer: rollFeatures(state.session), respun: false, spinT: 1.5, held: -1, tick: 0, ride: false }
+  // A surplus over the target is first cashed out or let ride.
+  if (rideOffer(state.session) > 0) (reels.spinT = 0), reelMenu('ride')
+  else reelMenu('take')
 }
 function updateReels(dt) {
   if (reels.spinT > 0) {
@@ -679,6 +752,12 @@ function updateReels(dt) {
   reels.menu.place({ x: W / 2, y: geom().y0 + 330 })
   const choice = reels.menu.update(input, dt)
   if (!choice) return
+  if (choice === 'cash' || choice === 'ride') {
+    reels.ride = choice === 'ride'
+    reels.spinT = 1.5
+    return reelMenu('take')
+  }
+  if (reels.kind === 'ride') return
   if (choice === 'respin') return reelMenu('hold')
   if (choice === 'cancel' || (choice === 'back' && reels.kind === 'hold')) return reelMenu('take')
   if (choice.startsWith('hold')) {
@@ -690,11 +769,11 @@ function updateReels(dt) {
     return reelMenu('take')
   }
   if (choice.startsWith('take')) {
-    takeFeature(state.session, reels.offer[+choice.slice(4)])
+    takeFeature(state.session, reels.offer[+choice.slice(4)], reels.ride)
     reels = null
     hud = snapshot()
     state.phase = 'idle'
-    banner = { title: `ROUND ${state.session.round}`, sub: `Target ${fmt(state.session.target)} in ${state.session.spinsLeft} spins`, t: 0, dur: 1.5 }
+    banner = { title: `ROUND ${state.session.round}`, sub: `Target ${fmt(state.session.target)} in ${state.session.spinsLeft} spins${state.session.ride ? `  ·  ${fmt(state.session.ride)} riding` : ''}`, t: 0, dur: 1.5 }
     sfx.free()
   }
 }
@@ -777,6 +856,43 @@ function playing(dt) {
     sfx.move()
     return
   }
+  if (pointerMode && p.pressed && inside(p, specialButton())) {
+    if (state.mode === 'roller') cycleBet()
+    else if (s.holds > 0) (state.holdMode = !state.holdMode), (state.nudgeMode = false)
+    return
+  }
+  if (input.pressed('x') && !state.nudgeMode) {
+    if (state.mode === 'roller') cycleBet()
+    else if (s.holds > 0) {
+      state.holdMode = !state.holdMode
+      state.holdCell = JUNCTIONS[state.cursor].cells[0]
+    }
+    return
+  }
+  if (state.holdMode) {
+    if (pointerMode) {
+      if (onBoard) {
+        let bd = Infinity
+        for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
+          const q = cellPos(c, r)
+          const d = Math.hypot(q.x - p.x, q.y - p.y)
+          if (d < bd) (bd = d), (state.holdCell = [c, r])
+        }
+        if (input.mode === 'mouse' ? p.pressed : p.released) tryHold(state.holdCell)
+      }
+      return
+    }
+    const step = input.navX || input.navY
+    if (step) {
+      const cells = JUNCTIONS[state.cursor].cells
+      const i = cells.findIndex(([c, r]) => c === state.holdCell[0] && r === state.holdCell[1])
+      state.holdCell = cells[(i + step + 3) % 3]
+      sfx.move()
+    }
+    if (input.pressed('b')) state.holdMode = false
+    else if (input.pressed('a')) tryHold(state.holdCell)
+    return
+  }
   if (input.pressed('y') && s.nudges > 0) {
     state.nudgeMode = !state.nudgeMode
     state.nudgeCol = JUNCTIONS[state.cursor].cells[0][0]
@@ -808,7 +924,7 @@ function playing(dt) {
     state.cursor = next
   }
   if (input.pressed('a') || input.pressed('rb')) trySpin(1)
-  else if (input.pressed('b') || input.pressed('x') || input.pressed('lb')) trySpin(-1)
+  else if (input.pressed('b') || input.pressed('lb')) trySpin(-1)
 }
 
 // ---------- drawing ----------
@@ -899,7 +1015,9 @@ function drawPaylines() {
   const g = geom()
   ctx.save()
   ctx.lineJoin = 'round'
-  for (const row of hud.paylines || []) {
+  for (const line of hud.paylines || []) {
+    const row = line.row
+    ctx.globalAlpha = line.live ? 1 : 0.3
     ctx.beginPath()
     for (let c = 0; c < COLS; c++) {
       const p = cellPos(c, row)
@@ -924,6 +1042,25 @@ function drawPaylines() {
   }
   ctx.restore()
 }
+/** High Roller: what each line multiplies by, on the frame's right edge. Dim lines need a bigger bet. */
+function drawLineTags() {
+  if (state.mode !== 'roller') return
+  const g = geom()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const line of hud.paylines || []) {
+    const x = g.x0 + g.bw + 16
+    const y = cellPos(COLS - 1, line.row).y
+    ctx.fillStyle = line.live ? GOLD : '#3a1a14'
+    ctx.fillRect(x - 25, y - 15, 50, 30)
+    ctx.strokeStyle = line.live ? '#fff2a8' : '#7a4a2a'
+    ctx.lineWidth = 2
+    ctx.strokeRect(x - 24, y - 14, 48, 28)
+    ctx.font = font(700, 21)
+    ctx.fillStyle = line.live ? '#2a1500' : '#a08a70'
+    ctx.fillText(`×${line.mult}`, x, y + 1)
+  }
+}
 
 function drawTile(t) {
   const p = cellPos(t.col, t.row)
@@ -932,6 +1069,20 @@ function drawTile(t) {
   const s = SPR * t.sc
   ctx.globalAlpha = Math.max(0, Math.min(1, t.al))
   ctx.drawImage(sprite(t), x - s / 2, y - s / 2, s, s)
+  if (t.held) {
+    // Held: a gold collar and a lock, so it reads as fixed.
+    hexPath(ctx, x, y, R * 0.9 * t.sc)
+    ctx.strokeStyle = GOLD
+    ctx.lineWidth = 6
+    ctx.stroke()
+    ctx.fillStyle = '#15100c'
+    ctx.fillRect(x - 24, y + 12, 48, 20)
+    ctx.font = font(700, 15)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = GOLD
+    ctx.fillText('HELD', x, y + 23)
+  }
   if (t.hot > 0) {
     ctx.globalAlpha = t.hot * 0.7
     hexPath(ctx, x, y, R * 0.94 * t.sc)
@@ -958,9 +1109,33 @@ function drawBoard() {
   }
   for (const t of lifted) drawTile(t)
   ctx.restore()
+  drawLineTags()
+
+  // A ring one gem short: the gap pulses in the ring's colour.
+  if (state.phase === 'idle' && state.screen === 'playing' && !state.nudgeMode && !state.holdMode) {
+    const still = settings.data.reducedShake
+    for (const n of state.near) {
+      const p = cellPos(n.gap[0], n.gap[1])
+      const k = still ? 0.7 : 0.5 + 0.5 * Math.sin(state.time * 5)
+      hexPath(ctx, p.x, p.y, R * (0.8 + 0.1 * k))
+      ctx.setLineDash([9, 7])
+      ctx.strokeStyle = '#ffffff'
+      ctx.globalAlpha = 0.5 + 0.5 * k
+      ctx.lineWidth = 5
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.globalAlpha = 1
+    }
+  }
 
   if (state.phase === 'idle' && state.screen === 'playing') {
-    if (state.nudgeMode) {
+    if (state.holdMode) {
+      const p = cellPos(state.holdCell[0], state.holdCell[1])
+      hexPath(ctx, p.x, p.y, R * (1 + 0.05 * Math.sin(state.time * 6)))
+      ctx.strokeStyle = GOLD
+      ctx.lineWidth = 6
+      ctx.stroke()
+    } else if (state.nudgeMode) {
       const x = cellPos(state.nudgeCol, 0).x
       ctx.fillStyle = 'rgba(255,210,61,0.2)'
       ctx.fillRect(x - R * 0.95, g.y0 - 16, R * 1.9, g.bh + 32)
@@ -1134,6 +1309,38 @@ function drawHud() {
     ctx.textAlign = 'left'
   }
 
+  // The mode's own button: Hold in Classic, the bet in High Roller.
+  const sb = specialButton()
+  const sw = Math.min(sb.w, lw)
+  const roller = state.mode === 'roller'
+  const live = roller ? !hud.free : hud.holds > 0
+  ctx.fillStyle = state.holdMode ? GOLD : 'rgba(0,0,0,0.38)'
+  ctx.fillRect(sb.x, sb.y, sw, sb.h)
+  ctx.strokeStyle = live ? GOLD : '#7a4a2a'
+  ctx.lineWidth = 2
+  ctx.strokeRect(sb.x + 1, sb.y + 1, sw - 2, sb.h - 2)
+  ctx.textAlign = 'left'
+  const padMode = input.mode === 'gamepad' || input.mode === 'keyboard'
+  if (roller) {
+    ctx.font = font(700, 26)
+    ctx.fillStyle = live ? CREAM : '#a08a70'
+    ctx.fillText(RULES.bets[hud.betLevel - 1].name, sb.x + 16, sb.y + 26)
+    label(hud.free ? 'Free spins cost nothing' : hud.wager ? `${fmt(hud.wager)} a winning spin` : 'Free', sb.x + 16, sb.y + 53, MUTED, 17)
+    for (let i = 0; i < RULES.bets.length; i++) {
+      ctx.fillStyle = i < hud.betLevel ? GOLD : '#5a2a1e'
+      ctx.fillRect(sb.x + sw - 16 - (RULES.bets.length - i) * 16, sb.y + 44, 12, 16)
+    }
+  } else {
+    ctx.font = font(700, 26)
+    ctx.fillStyle = state.holdMode ? '#2a1500' : live ? CREAM : '#a08a70'
+    ctx.fillText(state.holdMode ? 'Pick a gem' : `Hold  ×${hud.holds}`, sb.x + 16, sb.y + 37)
+  }
+  if (live && padMode && !state.holdMode) {
+    ctx.textAlign = 'right'
+    label(input.label('x'), sb.x + sw - 16, sb.y + (roller ? 24 : 37), GOLD, 22)
+    ctx.textAlign = 'left'
+  }
+
   // Right: the win ladder and this spin's running total.
   const rx = rightX()
   const rw = Math.min(250, W - safe.right - 32 - rx)
@@ -1239,6 +1446,16 @@ function drawReels() {
   ctx.fillRect(0, 0, W, H)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  if (reels.kind === 'ride') {
+    const offer = rideOffer(state.session)
+    fitText('TARGET HIT', W / 2, g.y0 + 6, 900, 700, 60, GOLD)
+    label(`${fmt(offer)} of what you won over the target can ride into round ${state.session.round + 1}.`, W / 2, g.y0 + 70, CREAM, 24)
+    ctx.font = font(600, 22)
+    ctx.fillStyle = MUTED
+    wrapText(ctx, 'Cash out and it is safe. Let it ride and the next round starts that far ahead, but a bust takes it back.', W / 2, g.y0 + 130, 640, 30)
+    reels.menu.draw(ctx, font(700, 24))
+    return
+  }
   fitText('BONUS REELS', W / 2, g.y0 + 6, 900, 700, 60, GOLD)
   label(reels.spinT > 0 ? 'Spinning…' : reels.kind === 'hold' ? 'Hold one reel. The other two spin again.' : 'Take one feature for the rest of the session.', W / 2, g.y0 + 60, CREAM, 24)
   const rw = 280

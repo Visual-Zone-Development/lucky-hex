@@ -3,8 +3,9 @@
   "id": "lucky-hex",
   "name": "Lucky Hex",
   "description": "Spin three glossy gems at a time to match colours, steer lucky 7s into your biggest clusters and ride the tumbles into free spins that keep on paying. A hex puzzle dressed as a slot machine: chase the jackpot in Classic, or beat rising targets as a High Roller.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "whatsNew": {
+    "0.2.0": "Classic is now a planning game: six colours, big clusters pay far more than small ones, and only clusters of five or more and rings win credits back. Hold a gem to protect a set-up. High Roller has betting: Bet One, Two or Max lights paylines that multiply each other, Bet Max can win the jackpot and makes Scatters pay anywhere, and you can cash out or let a surplus ride. Rings one gem short now pulse.",
     "0.1.0": "The first playable version: Classic and High Roller, with 7s, Wilds, BARs, paylines, nudges, free spins and a jackpot."
   },
   "entry": {
@@ -55,6 +56,18 @@
       "gamepad": "Y",
       "keyboard": "F",
       "touch": "The Nudge button"
+    },
+    {
+      "action": "Hold a gem (Classic)",
+      "gamepad": "X",
+      "keyboard": "Shift",
+      "touch": "The Hold button"
+    },
+    {
+      "action": "Change the bet (High Roller)",
+      "gamepad": "X",
+      "keyboard": "Shift",
+      "touch": "The Bet button"
     }
   ]
 }
