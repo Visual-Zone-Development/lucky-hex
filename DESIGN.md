@@ -82,7 +82,7 @@ The jackpot (0.5.0): the owner found it flat, "especially early game when you do
 
 ## Art direction
 
-Deep green felt with a spotlight on the board that falls away to the corners, a thin gold line printed round the table with a flourish in each corner (wide screens only), a thin brass frame round a dark well, cut gems with six shaded facets and a soft shadow, cream and gold lettering. Nothing sits in a panel on the play screen. Menus are square brass plaques with letter-spaced capitals; the focused one is polished gold with a diamond each side (`plaques()` draws them, `menu.js` still does the input). Titles and numbers are Playfair Display 800 (italic for titles and the 7); labels and body are Rubik. Both are bundled in `fonts/` with their licences. Gold is kept for what pays: the jackpot, free spins, the focused button. The cover and hero show the jackpot ring: six topaz round a ruby 7.
+A black table (the owner asked for black behind the gems and across the whole screen, on every screen, in 0.6.0; it was emerald felt before): near-black with a soft spotlight on the board, a thin gold line printed round it with a flourish in each corner (wide screens only), a thin brass frame round a black well, cut gems with six shaded facets, cream and gold lettering, warm grey labels. Nothing sits in a panel on the play screen. Menus are square plaques with letter-spaced capitals, charcoal with a brass edge; the focused one is polished gold with a diamond each side (`plaques()` draws them, `menu.js` still does the input). Titles and numbers are Playfair Display 800 (italic for titles and the 7); labels and body are Rubik. Both are bundled in `fonts/` with their licences. Gold is kept for what pays: the jackpot, free spins, golden spins, the focused button. The cover and hero show the jackpot ring: six topaz round a ruby 7 (still on the old emerald background).
 
 ## Audio
 
@@ -94,6 +94,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Known gaps
 
+- The cover and hero art are still emerald; the game is now black.
 - No landscape phone layout: a phone on its side gets the wide layout, which is small in the hand.
 - Turning the device mid-game does not switch layout (see Screens).
 - The phone layout has only been run in an emulated 390×844 phone, not on a real one.
@@ -102,6 +103,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Changelog
 
+- 0.6.0: a black table on every screen in place of the emerald felt.
 - 0.5.1: a jackpot also adds five spins to the ones left.
 - 0.5.0: the jackpot wheel (the pot pays 2 to 10 times over), five golden spins after a jackpot (every win ×7), and the table going black for the jackpot.
 - 0.4.0: the printed-table look (linework on the felt, spotlight, gem shadows, no panels on the rail), brass plaque menus, and an upright phone layout with the numbers on top and the direction button under the thumb.

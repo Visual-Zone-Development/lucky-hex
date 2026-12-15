@@ -16,7 +16,7 @@ const PORTRAIT = innerHeight > innerWidth
 const MIN_W = PORTRAIT ? 720 : 1280
 const MIN_H = PORTRAIT ? 1280 : 800
 const canvas = document.getElementById('game')
-const fit = fitCanvas(canvas, { w: MIN_W, h: MIN_H, letterbox: '#04211a', fill: true })
+const fit = fitCanvas(canvas, { w: MIN_W, h: MIN_H, letterbox: '#000000', fill: true })
 const ctx = fit.ctx
 input.attach(canvas, MIN_W, MIN_H)
 let W = fit.w
@@ -73,13 +73,13 @@ const GEM_NAMES = ['red', 'blue', 'gold', 'green', 'purple', 'white']
 const GOLD = '#f2b632'
 const GOLD_HI = '#fff3c2'
 const CREAM = '#fffdf2'
-const SOFT = '#bfe3cf' // labels on the felt
-const DIM = '#5f9a82'
-const WELL = '#06241b'
+const SOFT = '#cfc8b4' // labels on the table
+const DIM = '#7d776a'
+const WELL = '#050506'
 const CREAM_METAL = [CREAM, '#f3e6c0']
 const GOLD_METAL = [GOLD_HI, GOLD]
 
-const theme = createTheme({ ground: '#04211a', surface: '#0a3a2b', raised: '#0f4a37', line: '#1d5c47', lineStrong: '#2f7a60', text: CREAM, text2: '#d9efe3', muted: SOFT, faint: DIM, accent: GOLD, onAccent: '#2a1a00', info: GOLD_HI, display: SERIF, body: SANS })
+const theme = createTheme({ ground: '#000000', surface: '#141416', raised: '#1f1f23', line: '#2e2e33', lineStrong: '#4a4a52', text: CREAM, text2: '#e9e3d2', muted: SOFT, faint: DIM, accent: GOLD, onAccent: '#2a1a00', info: GOLD_HI, display: SERIF, body: SANS })
 const ui = createUI({ fit, input, settings, theme, template: 'zen', minText: PORTRAIT ? 32 : 0, name: 'Lucky Hex', tagline: 'Twenty-five spins. Win as much as you can.' })
 const serif = (px, italic = false) => `${italic ? 'italic ' : ''}800 ${px}px "${SERIF}", Georgia, serif`
 const sans = (weight, px) => `${weight} ${px}px "${SANS}", system-ui, sans-serif`
@@ -835,9 +835,10 @@ function drawFelt(kind = 'menu') {
     const sx = kind === 'play' ? g.x0 + g.bw / 2 : W / 2
     const sy = kind === 'play' ? g.y0 + g.bh / 2 : fit.safe.top + (PORTRAIT ? 330 : 250)
     const bg = k.createRadialGradient(sx, sy, 40, sx, sy, Math.max(W, H) * 0.8)
-    bg.addColorStop(0, '#17805a')
-    bg.addColorStop(0.5, '#0b4a35')
-    bg.addColorStop(1, '#04211a')
+    // A black table: only the spotlight gives it any shape.
+    bg.addColorStop(0, '#1d1d21')
+    bg.addColorStop(0.5, '#0b0b0d')
+    bg.addColorStop(1, '#000000')
     k.fillStyle = bg
     k.fillRect(-40, -40, w, h)
     for (let y = -40; y < h; y += 6) {
@@ -847,7 +848,7 @@ function drawFelt(kind = 'menu') {
       k.fillRect(-40, y + 3, w, 1)
     }
     const light = k.createRadialGradient(sx, sy, 0, sx, sy, 560)
-    light.addColorStop(0, 'rgba(255,240,190,0.16)')
+    light.addColorStop(0, 'rgba(255,240,190,0.1)')
     light.addColorStop(1, 'rgba(255,240,190,0)')
     k.fillStyle = light
     k.fillRect(-40, -40, w, h)
@@ -911,7 +912,7 @@ function drawFrame() {
   ctx.fillRect(x - 2, y + 12, w + 10, h + 4)
   ctx.fillStyle = '#c9a04a'
   ctx.fillRect(x - 7, y - 7, w + 14, h + 14)
-  ctx.fillStyle = '#04211a'
+  ctx.fillStyle = '#000000'
   ctx.fillRect(x - 5, y - 5, w + 10, h + 10)
   const brass = ctx.createLinearGradient(x, y, x + w, y + h)
   ;[[0, '#ffe9b0'], [0.3, '#c08a2e'], [0.55, '#6e4310'], [0.8, '#d9a94a'], [1, '#5a3608']].forEach(([o, c]) => brass.addColorStop(o, c))
@@ -931,7 +932,7 @@ function drawFrame() {
   sh.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = sh
   ctx.fillRect(x + FRAME, y + FRAME, w - FRAME * 2, 46)
-  ctx.strokeStyle = '#03140f'
+  ctx.strokeStyle = '#000000'
   ctx.lineWidth = 2
   ctx.strokeRect(x + FRAME + 1, y + FRAME + 1, w - FRAME * 2 - 2, h - FRAME * 2 - 2)
 }
@@ -1044,7 +1045,7 @@ function drawBoard() {
     ctx.font = serif(q.size * pop)
     ctx.lineJoin = 'round'
     ctx.lineWidth = 8
-    ctx.strokeStyle = '#03140f'
+    ctx.strokeStyle = '#000000'
     const y = q.y - k * 46
     ctx.strokeText(q.text, q.x, y)
     ctx.fillStyle = q.gold ? GOLD : CREAM
@@ -1085,7 +1086,7 @@ function drawHint(cx, y, w, px, lineH) {
   ctx.globalAlpha = t.alpha
   ctx.textAlign = 'center'
   ctx.font = sans(500, px)
-  ctx.fillStyle = '#d9efe3'
+  ctx.fillStyle = '#e9e3d2'
   wrapText(ctx, t.text, cx, y, w, lineH)
   ctx.globalAlpha = 1
 }
@@ -1211,7 +1212,7 @@ function plaque(r, on) {
   ctx.fillRect(r.x, r.y, r.w, r.h)
   const face = ctx.createLinearGradient(0, r.y + 3, 0, r.y + r.h - 3)
   if (on) [[0, '#ffe08a'], [0.48, '#f2b632'], [0.52, '#d9982a'], [1, '#e8ad3a']].forEach(([o, c]) => face.addColorStop(o, c))
-  else [[0, '#0f4a37'], [1, '#06241b']].forEach(([o, c]) => face.addColorStop(o, c))
+  else [[0, '#26262b'], [1, '#0d0d10']].forEach(([o, c]) => face.addColorStop(o, c))
   ctx.fillStyle = face
   ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6)
   ctx.strokeStyle = on ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.07)'
@@ -1251,7 +1252,7 @@ function drawBanner() {
   const cy = g.y0 + g.bh / 2
   const h = banner.big ? 210 : 150
   ctx.globalAlpha = a
-  ctx.fillStyle = 'rgba(3,20,15,0.9)'
+  ctx.fillStyle = 'rgba(0,0,0,0.92)'
   ctx.fillRect(g.x0 - PAD, cy - h / 2, g.bw + PAD * 2, h)
   ctx.fillStyle = '#d9a94a'
   ctx.fillRect(g.x0 - PAD, cy - h / 2, g.bw + PAD * 2, 4)
@@ -1331,7 +1332,7 @@ const HOW = [
   { title: 'SPIN', text: 'Pick three gems that meet and spin them. They turn until they make a match. No match costs nothing.', gems: trio(1, 2, 3), arrow: true },
   { title: 'MATCH', text: 'Three or more of a colour that touch pay out. Bigger clusters pay much more.', gems: [...trio(3, 3, 3), [0, HEX_H, 3], [3, 0, 3]] },
   { title: 'LUCKY 7', text: 'A cluster with a 7 in it pays seven times as much.', gems: trio(1, 1, 1, 'seven') },
-  { title: 'JACKPOT', text: `Ring a 7 with six of a colour: the wheel pays the pot 2 to 10 times, then ${RULES.goldenSpins} golden spins pay ×${RULES.goldenMult}. Plus ${RULES.jackpotSpins} more spins.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
+  { title: 'JACKPOT', text: `Ring a 7 with six of a colour: the wheel multiplies the pot, then ${RULES.goldenSpins} golden spins and ${RULES.jackpotSpins} more spins.`, gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
   { title: 'FREE SPINS', text: `Clear ${RULES.starsNeed} stars for free spins. Every win raises the multiplier.`, gems: [[0, 0, 4, 'star'], [2.4, 0, 1, 'star'], [4.8, 0, 3, 'star']] }
 ]
 const HOW_SHORT = [
@@ -1384,7 +1385,7 @@ function drawHowTo() {
     metal('How to play', l, top + 46, (px) => serif(px, true), 76, w, CREAM_METAL)
     HOW.forEach((card, i) => {
       const y = top + 112 + i * 172
-      ctx.fillStyle = 'rgba(3,20,15,0.72)'
+      ctx.fillStyle = 'rgba(20,20,23,0.8)'
       ctx.fillRect(l, y, w, 160)
       ctx.strokeStyle = '#8a6a26'
       ctx.lineWidth = 2
@@ -1418,7 +1419,7 @@ function drawHowTo() {
   const ch = 404
   HOW.forEach((card, i) => {
     const x = x0 + i * (cw + gap)
-    ctx.fillStyle = 'rgba(3,20,15,0.72)'
+    ctx.fillStyle = 'rgba(20,20,23,0.8)'
     ctx.fillRect(x, cy, cw, ch)
     ctx.strokeStyle = '#8a6a26'
     ctx.lineWidth = 2
@@ -1526,7 +1527,7 @@ function drawResults() {
 
 function drawPause() {
   const s = state.session
-  ctx.fillStyle = 'rgba(2,18,14,0.93)'
+  ctx.fillStyle = 'rgba(0,0,0,0.93)'
   ctx.fillRect(-40, -40, W + 80, H + 80)
   const cx = W / 2
   const top = fit.safe.top
@@ -1568,7 +1569,7 @@ function draw() {
     drawFelt('play')
     if (hud.golden) {
       // Golden spins: the whole table warms to gold.
-      ctx.fillStyle = 'rgba(242,182,50,0.24)'
+      ctx.fillStyle = 'rgba(242,182,50,0.2)'
       ctx.fillRect(-40, -40, W + 80, H + 80)
     }
     drawFrame()
