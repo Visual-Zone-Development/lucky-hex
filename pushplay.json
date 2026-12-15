@@ -3,8 +3,9 @@
   "id": "lucky-hex",
   "name": "Lucky Hex",
   "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 for the jackpot and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "whatsNew": {
+    "0.4.0": "A smarter look: the table now has gold linework printed on the felt and a spotlight on the board, the gems sit with a soft shadow, and every menu is a row of brass plaques with the chosen one in polished gold. Lucky Hex also has a proper phone layout: hold your phone upright and the numbers sit above the board with the spin direction button under your thumb.",
     "0.3.1": "Fixed the title screen showing \"Best NaN\" if you had played an older version. The dashed gem that marks a ring one gem short is now drawn in the colour the ring needs, with a line beside the board saying what it is.",
     "0.3.0": "Lucky Hex is now one simple game: twenty-five spins, win as much as you can. Lucky 7s pay seven times, a ring round a 7 wins the jackpot and three stars start free spins. Everything else is gone. There is a new emerald table look, and How to play on the title screen and in the pause menu.",
     "0.2.0": "Classic is now a planning game: six colours, big clusters pay far more than small ones, and only clusters of five or more and rings win credits back. Hold a gem to protect a set-up. High Roller has betting: Bet One, Two or Max lights paylines that multiply each other, Bet Max can win the jackpot and makes Scatters pay anywhere, and you can cash out or let a surplus ride. Rings one gem short now pulse.",
@@ -16,6 +17,9 @@
   "art": {
     "cover": "art/cover.svg",
     "hero": "art/hero.svg"
+  },
+  "phone": {
+    "orientation": "portrait"
   },
   "controls": "gamepad",
   "inputs": [

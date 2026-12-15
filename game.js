@@ -10,8 +10,11 @@ import { createTheme, createUI, wrapText } from './ui.js'
 import { COLS, ROWS, BOARD_W, BOARD_H, JUNCTIONS, TUNING as RULES, cellXY, createSession, spin, nearMisses } from './logic.js'
 
 const ID = 'lucky-hex'
-const MIN_W = 1280
-const MIN_H = 800
+// A screen held upright (a phone, a tablet turned) gets the phone layout, in the portrait phone
+// space. It is chosen once, when the game loads; update() reloads from the title if the screen turns.
+const PORTRAIT = innerHeight > innerWidth
+const MIN_W = PORTRAIT ? 720 : 1280
+const MIN_H = PORTRAIT ? 1280 : 800
 const canvas = document.getElementById('game')
 const fit = fitCanvas(canvas, { w: MIN_W, h: MIN_H, letterbox: '#04211a', fill: true })
 const ctx = fit.ctx
@@ -45,7 +48,7 @@ if (!save.data.seen || typeof save.data.seen !== 'object') save.data.seen = {}
 
 /** How the game looks, sounds and moves. The rules' numbers are in logic.js (TUNING there). */
 const TUNING = {
-  R: 42, // a gem, centre to corner, in game px
+  R: PORTRAIT ? 44 : 42, // a gem, centre to corner, in game px
   rotateTime: 0.13, // seconds per third of a turn
   clearTime: 0.3,
   fallBase: 0.16,
@@ -77,7 +80,7 @@ const CREAM_METAL = [CREAM, '#f3e6c0']
 const GOLD_METAL = [GOLD_HI, GOLD]
 
 const theme = createTheme({ ground: '#04211a', surface: '#0a3a2b', raised: '#0f4a37', line: '#1d5c47', lineStrong: '#2f7a60', text: CREAM, text2: '#d9efe3', muted: SOFT, faint: DIM, accent: GOLD, onAccent: '#2a1a00', info: GOLD_HI, display: SERIF, body: SANS })
-const ui = createUI({ fit, input, settings, theme, template: 'zen', name: 'Lucky Hex', tagline: 'Twenty-five spins. Win as much as you can.' })
+const ui = createUI({ fit, input, settings, theme, template: 'zen', minText: PORTRAIT ? 32 : 0, name: 'Lucky Hex', tagline: 'Twenty-five spins. Win as much as you can.' })
 const serif = (px, italic = false) => `${italic ? 'italic ' : ''}800 ${px}px "${SERIF}", Georgia, serif`
 const sans = (weight, px) => `${weight} ${px}px "${SANS}", system-ui, sans-serif`
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
@@ -106,10 +109,10 @@ let particles = []
 let banner = null // { title, sub, t, dur, big, count }
 let toast = null // { text, t, dur }
 const debug = new URLSearchParams(location.search).has('debug')
-window.__game = { state, TUNING, save, settings, get session() { return state.session }, get titleMenu() { return titleMenu }, get pauseMenu() { return pauseMenu }, get pauseButton() { return pauseButton() } }
+window.__game = { state, TUNING, save, settings, fit, get howMenu() { return howMenu }, get session() { return state.session }, get titleMenu() { return titleMenu }, get pauseMenu() { return pauseMenu }, get pauseButton() { return pauseButton() } }
 
-// Every menu is the same brass button on the felt.
-const BTN = { width: 320, height: 58, gap: 12, accent: GOLD, text: CREAM, idle: 'rgba(4,33,26,0.72)' }
+// Every menu is a column of brass plaques on the felt (plaques() draws them).
+const BTN = PORTRAIT ? { width: 600, height: 88, gap: 18 } : { width: 340, height: 60, gap: 16 }
 const titleMenu = createMenu(
   [
     { id: 'play', label: 'Play' },
@@ -133,9 +136,9 @@ const overMenu = createMenu(
     { id: 'again', label: 'Play again' },
     { id: 'title', label: 'Title', button: 'b' }
   ],
-  { ...BTN, width: 250, direction: 'row' }
+  BTN
 )
-const howMenu = createMenu([{ id: 'back', label: 'Back' }], { ...BTN, width: 260 })
+const howMenu = createMenu([{ id: 'back', label: 'Back' }], PORTRAIT ? BTN : { ...BTN, width: 260 })
 const settingsScreen = createSettingsScreen({
   settings,
   audio,
@@ -144,18 +147,27 @@ const settingsScreen = createSettingsScreen({
   extra: [{ id: 'marks', label: 'Gem marks', type: 'toggle', value: false, section: 'Game', description: 'A shape on every gem, so colours can be told apart without colour.', onChange: () => sprites.clear() }]
 })
 
-// ---------- layout: the board on the left, one rail of numbers on the right ----------
-const FRAME = 16 // the brass
-const PAD = 18 // felt between the brass and the gems
-const RAIL_W = 320
-const RAIL_GAP = 64
+// ---------- layout ----------
+// Wide screens: the board on the left, one column of numbers on the right.
+// Upright screens: the numbers on top, the board in the middle, the direction button under the thumb.
+const FRAME = 10 // the brass
+const PAD = 18 // the well between the brass and the gems
+const EDGE = FRAME + PAD
+const RAIL_W = 330
+const RAIL_GAP = 70
 function geom() {
   const bw = BOARD_W * R
   const bh = BOARD_H * R
-  const edge = FRAME + PAD
-  const total = bw + edge * 2 + RAIL_GAP + RAIL_W
-  const left = Math.max(fit.safe.left + 20, (W - total) / 2 - 15)
-  return { x0: left + edge, y0: Math.max(fit.safe.top + edge + 8, (H - bh) / 2), bw, bh, railX: left + edge * 2 + bw + RAIL_GAP }
+  if (PORTRAIT) {
+    // A tall phone has height to spare: some of it goes above the numbers, so the board sits nearer the thumb.
+    const spare = H - fit.safe.top - fit.safe.bottom - (24 + 286 + EDGE * 2 + bh + 150 + BTN.height + 28)
+    const top = fit.safe.top + 24 + Math.max(0, spare) * 0.45
+    return { x0: (W - bw) / 2, y0: top + 286 + EDGE, bw, bh, top, railX: fit.safe.left + 24, railW: W - fit.safe.left - fit.safe.right - 48 }
+  }
+  const total = bw + EDGE * 2 + RAIL_GAP + RAIL_W
+  const left = Math.max(fit.safe.left + 46, (W - total) / 2 - 6)
+  const y0 = Math.max(fit.safe.top + EDGE + 16, (H - bh) / 2)
+  return { x0: left + EDGE, y0, bw, bh, top: y0 - EDGE, railX: left + EDGE * 2 + bw + RAIL_GAP, railW: RAIL_W }
 }
 function cellPos(c, r) {
   const g = geom()
@@ -166,13 +178,29 @@ function junctionPos(i) {
   const g = geom()
   return { x: g.x0 + JUNCTIONS[i].x * R, y: g.y0 + JUNCTIONS[i].y * R }
 }
-const pauseButton = () => ({ x: W - fit.safe.right - 80, y: fit.safe.top + 24, w: 56, h: 56 })
-const dirButton = () => ({ x: geom().railX, y: geom().y0 + geom().bh - 64, w: 260, h: 64 })
+const pauseButton = () => (PORTRAIT ? { x: W - fit.safe.right - 88, y: fit.safe.top + 24, w: 64, h: 64 } : { x: W - fit.safe.right - 100, y: fit.safe.top + 38, w: 56, h: 56 })
+/** Touch only: flips which way a spin turns. */
+function dirButton() {
+  if (PORTRAIT) return { x: (W - BTN.width) / 2, y: H - fit.safe.bottom - 28 - BTN.height, w: BTN.width, h: BTN.height }
+  const g = geom()
+  return { x: g.railX + (g.railW - 280) / 2, y: g.y0 + g.bh + EDGE - 62, w: 280, h: 62 }
+}
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 fit.onResize(() => {
   W = fit.w
   H = fit.h
 })
+const ROW = BTN.height + BTN.gap
+/** Upright, menus sit at the bottom, in reach of a thumb. */
+const fromBottom = (menu) => H - fit.safe.bottom - 48 - menu.items.length * ROW + BTN.gap
+function layoutMenus() {
+  const cx = W / 2
+  const top = fit.safe.top
+  titleMenu.place({ x: cx, y: PORTRAIT ? fromBottom(titleMenu) : top + 500 })
+  pauseMenu.place({ x: cx, y: PORTRAIT ? fromBottom(pauseMenu) : top + 290 })
+  overMenu.place({ x: cx, y: PORTRAIT ? fromBottom(overMenu) : top + 620 })
+  howMenu.place({ x: cx, y: PORTRAIT ? fromBottom(howMenu) : H - fit.safe.bottom - 92 })
+}
 
 // Where the stick takes the cursor from each junction: the nearest junction that way.
 const NAV = JUNCTIONS.map((a, i) =>
@@ -409,7 +437,7 @@ function tip(id, text) {
   toast = { text, t: 0, dur: 9 }
 }
 const TIPS = {
-  seven: 'A cluster with a 7 in it pays seven times as much. Six of a colour in a ring round a 7 wins the jackpot.',
+  seven: 'A cluster with a 7 pays seven times as much. A ring of six round a 7 wins the jackpot.',
   star: `Clear ${RULES.starsNeed} stars to win free spins.`
 }
 function tipsForBoard() {
@@ -599,8 +627,10 @@ function tickAnim(dt) {
 // ---------- update ----------
 function update(dt) {
   state.time += dt
+  layoutMenus()
+  // The layout was chosen for how the screen was held; if it has turned, start again the other way.
+  if (state.screen === 'title' && !state.howto && innerHeight > innerWidth !== PORTRAIT) return location.reload()
   if (state.howto) {
-    howMenu.place({ x: W / 2, y: H - fit.safe.bottom - 78 })
     const choice = howMenu.update(input, dt)
     if (choice === 'back') state.howto = false
     return
@@ -714,9 +744,9 @@ function metal(text, x, y, font, px, maxW, stops, shadow = true) {
   ctx.fillText(text, x, y)
   return px
 }
-function label(text, x, y, color = SOFT, px = 16) {
+function label(text, x, y, color = SOFT, px = PORTRAIT ? 32 : 16, spacing = PORTRAIT ? 0.1 : 0.2) {
   ctx.font = sans(600, px)
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${px * 0.2}px`
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${px * spacing}px`
   ctx.fillStyle = color
   ctx.fillText(text, x, y)
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
@@ -727,50 +757,127 @@ function fitText(text, x, y, maxW, font, px, color) {
   ctx.fillStyle = color
   ctx.fillText(text, x, y)
 }
-function rule(x, y, w) {
-  const g = ctx.createLinearGradient(x, 0, x + w, 0)
-  g.addColorStop(0, '#d9a94a')
-  g.addColorStop(1, 'rgba(217,169,74,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(x, y, w, 2)
+/** A printed divider: a gold hairline with a diamond in the middle. */
+function orn(cx, y, w) {
+  for (const dir of [-1, 1]) {
+    const g = ctx.createLinearGradient(cx + dir * 16, 0, cx + (dir * w) / 2, 0)
+    g.addColorStop(0, 'rgba(242,182,50,0.8)')
+    g.addColorStop(1, 'rgba(242,182,50,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(dir < 0 ? cx - w / 2 : cx + 16, y - 0.5, w / 2 - 16, 1.5)
+  }
+  diamond(cx, y, 5, GOLD)
+}
+function diamond(x, y, r, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(x, y - r)
+  ctx.lineTo(x + r, y)
+  ctx.lineTo(x, y + r)
+  ctx.lineTo(x - r, y)
+  ctx.fill()
 }
 
-let felt = null
-/** The felt: a deep green that falls away to the corners, with a fine weave. Painted once per screen size. */
-function drawFelt() {
+const felts = new Map()
+/**
+ * The table: green felt with a fine weave, a soft light on the board (kind 'play') or the title
+ * ('menu'), dark corners and, on a wide screen, a gold line printed round the edge. Painted once
+ * per kind and screen size.
+ */
+function drawFelt(kind = 'menu') {
   const w = Math.ceil(W + 80)
   const h = Math.ceil(H + 80)
-  if (!felt || felt.width !== w || felt.height !== h) {
-    felt = document.createElement('canvas')
-    felt.width = w
-    felt.height = h
-    const k = felt.getContext('2d')
-    const cx = 40 + W * 0.4
-    const bg = k.createRadialGradient(cx, h / 2, 40, cx, h / 2, Math.max(W, H) * 0.8)
+  const key = `${kind}|${w}|${h}|${fit.safe.top}`
+  let f = felts.get(key)
+  if (!f) {
+    if (felts.size > 3) felts.clear()
+    f = document.createElement('canvas')
+    f.width = w
+    f.height = h
+    const k = f.getContext('2d')
+    k.translate(40, 40)
+    const g = geom()
+    const sx = kind === 'play' ? g.x0 + g.bw / 2 : W / 2
+    const sy = kind === 'play' ? g.y0 + g.bh / 2 : fit.safe.top + (PORTRAIT ? 330 : 250)
+    const bg = k.createRadialGradient(sx, sy, 40, sx, sy, Math.max(W, H) * 0.8)
     bg.addColorStop(0, '#17805a')
     bg.addColorStop(0.5, '#0b4a35')
     bg.addColorStop(1, '#04211a')
     k.fillStyle = bg
-    k.fillRect(0, 0, w, h)
-    for (let y = 0; y < h; y += 6) {
+    k.fillRect(-40, -40, w, h)
+    for (let y = -40; y < h; y += 6) {
       k.fillStyle = 'rgba(255,255,255,0.03)'
-      k.fillRect(0, y, w, 1)
+      k.fillRect(-40, y, w, 1)
       k.fillStyle = 'rgba(0,0,0,0.05)'
-      k.fillRect(0, y + 3, w, 1)
+      k.fillRect(-40, y + 3, w, 1)
     }
+    const light = k.createRadialGradient(sx, sy, 0, sx, sy, 560)
+    light.addColorStop(0, 'rgba(255,240,190,0.16)')
+    light.addColorStop(1, 'rgba(255,240,190,0)')
+    k.fillStyle = light
+    k.fillRect(-40, -40, w, h)
+    const dark = k.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.hypot(W, H) * 0.56)
+    dark.addColorStop(0, 'rgba(0,0,0,0)')
+    dark.addColorStop(1, 'rgba(0,0,0,0.55)')
+    k.fillStyle = dark
+    k.fillRect(-40, -40, w, h)
+    if (!PORTRAIT) {
+      // Printed on the felt: a hairline round the table and a flourish in each corner.
+      const l = Math.max(22, fit.safe.left + 8)
+      const t = Math.max(22, fit.safe.top + 8)
+      const r = W - Math.max(22, fit.safe.right + 8)
+      const b = H - Math.max(22, fit.safe.bottom + 8)
+      k.strokeStyle = 'rgba(201,160,74,0.55)'
+      k.lineWidth = 1
+      k.strokeRect(l + 0.5, t + 0.5, r - l - 1, b - t - 1)
+      for (const [x, y, fx, fy] of [[l, t, 1, 1], [r, t, -1, 1], [r, b, -1, -1], [l, b, 1, -1]]) {
+        k.save()
+        k.translate(x - 8 * fx, y - 8 * fy)
+        k.scale(fx, fy)
+        k.strokeStyle = '#c9a04a'
+        k.lineWidth = 2
+        k.beginPath()
+        k.moveTo(2, 58)
+        k.lineTo(2, 14)
+        k.quadraticCurveTo(2, 2, 14, 2)
+        k.lineTo(58, 2)
+        k.stroke()
+        k.globalAlpha = 0.6
+        k.lineWidth = 1
+        k.beginPath()
+        k.moveTo(10, 58)
+        k.lineTo(10, 20)
+        k.quadraticCurveTo(10, 10, 20, 10)
+        k.lineTo(58, 10)
+        k.stroke()
+        k.globalAlpha = 1
+        k.fillStyle = '#c9a04a'
+        k.beginPath()
+        k.moveTo(17.5, 12.5)
+        k.lineTo(22.5, 17.5)
+        k.lineTo(17.5, 22.5)
+        k.lineTo(12.5, 17.5)
+        k.fill()
+        k.restore()
+      }
+    }
+    felts.set(key, f)
   }
-  ctx.drawImage(felt, -40, -40)
+  ctx.drawImage(f, -40, -40)
 }
-/** The brass frame and the well the gems sit in. */
+/** The brass frame, a printed gold line round it, and the well the gems sit in. */
 function drawFrame() {
   const g = geom()
-  const e = FRAME + PAD
-  const x = g.x0 - e
-  const y = g.y0 - e
-  const w = g.bw + e * 2
-  const h = g.bh + e * 2
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'
-  ctx.fillRect(x + 6, y + 14, w, h)
+  const x = g.x0 - EDGE
+  const y = g.y0 - EDGE
+  const w = g.bw + EDGE * 2
+  const h = g.bh + EDGE * 2
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'
+  ctx.fillRect(x - 2, y + 12, w + 10, h + 4)
+  ctx.fillStyle = '#c9a04a'
+  ctx.fillRect(x - 7, y - 7, w + 14, h + 14)
+  ctx.fillStyle = '#04211a'
+  ctx.fillRect(x - 5, y - 5, w + 10, h + 10)
   const brass = ctx.createLinearGradient(x, y, x + w, y + h)
   ;[[0, '#ffe9b0'], [0.3, '#c08a2e'], [0.55, '#6e4310'], [0.8, '#d9a94a'], [1, '#5a3608']].forEach(([o, c]) => brass.addColorStop(o, c))
   ctx.fillStyle = brass
@@ -794,11 +901,31 @@ function drawFrame() {
   ctx.strokeRect(x + FRAME + 1, y + FRAME + 1, w - FRAME * 2 - 2, h - FRAME * 2 - 2)
 }
 
+let shadows = null
+/** Every gem's shadow on the well, painted once: the stones sit a little proud of it. */
+function boardShadows() {
+  if (shadows) return shadows
+  shadows = document.createElement('canvas')
+  shadows.width = Math.ceil(BOARD_W * R + 40)
+  shadows.height = Math.ceil(BOARD_H * R + 40)
+  const k = shadows.getContext('2d')
+  k.fillStyle = 'rgba(0,0,0,0.55)'
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) {
+      const p = cellXY(c, r)
+      hexPath(k, 20 + p.x * R + 2, 20 + p.y * R + 6, R * 0.92)
+      k.fill()
+    }
+  }
+  return shadows
+}
+
+const GEM_SCALE = 0.96 // a sliver of the well shows between the stones
 function drawTile(t) {
   const p = cellPos(t.col, t.row)
   const x = t.px ?? p.x
   const y = t.py ?? p.y
-  const s = SPR * t.sc
+  const s = SPR * t.sc * GEM_SCALE
   ctx.globalAlpha = Math.max(0, Math.min(1, t.al))
   ctx.drawImage(sprite(t), x - s / 2, y - s / 2, s, s)
   if (t.hot > 0) {
@@ -816,6 +943,7 @@ function drawBoard() {
   ctx.beginPath()
   ctx.rect(g.x0 - PAD, g.y0 - PAD, g.bw + PAD * 2, g.bh + PAD * 2)
   ctx.clip()
+  ctx.drawImage(boardShadows(), g.x0 - 20, g.y0 - 20)
   const lifted = []
   for (const col of view) {
     for (const t of col) {
@@ -909,68 +1037,171 @@ function drawStar(x, y, r, on) {
   ctx.stroke()
 }
 
-/** The rail: winnings, spins left and the stars, the jackpot. */
+/** The line under the numbers: a one-time hint, or what the dashed gem on the board means. */
+function hint() {
+  if (toast) return { text: toast.text, alpha: Math.min(1, toast.t * 4, (toast.dur - toast.t) * 2) }
+  if (!state.near.length || state.phase !== 'idle' || state.screen !== 'playing') return null
+  const n = state.near.find((q) => q.seven) || state.near[0]
+  return { text: `Dashed gem: make it ${GEM_NAMES[n.color]} to finish a ring of six${n.seven ? ' round the 7 and win the jackpot.' : `, which pays ${RULES.ringMult} times as much.`}`, alpha: 1 }
+}
+function drawHint(cx, y, w, px, lineH) {
+  const t = hint()
+  if (!t) return
+  ctx.globalAlpha = t.alpha
+  ctx.textAlign = 'center'
+  ctx.font = sans(500, px)
+  ctx.fillStyle = '#d9efe3'
+  wrapText(ctx, t.text, cx, y, w, lineH)
+  ctx.globalAlpha = 1
+}
+/** Touch: the plaque that says, and flips, which way a spin turns. */
+function drawDirButton() {
+  if (input.mode !== 'touch') return
+  const r = dirButton()
+  plaque(r, false)
+  ctx.textAlign = 'center'
+  ctx.font = sans(600, PORTRAIT ? 32 : 22)
+  ctx.fillStyle = CREAM
+  const text = state.touchDir > 0 ? 'Spins right' : 'Spins left'
+  const tw = ctx.measureText(text).width
+  ctx.fillText(text, r.x + r.w / 2 - 20, r.y + r.h / 2 + 1)
+  // The turn, drawn: an open ring with an arrowhead.
+  const ax = r.x + r.w / 2 + tw / 2 + 12
+  const ay = r.y + r.h / 2
+  const ar = PORTRAIT ? 15 : 11
+  const d = state.touchDir
+  ctx.strokeStyle = GOLD
+  ctx.fillStyle = GOLD
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(ax, ay, ar, d > 0 ? -1.2 : -1.94, d > 0 ? 3.6 : -0.46 - Math.PI * 1.53, d < 0)
+  ctx.stroke()
+  const hx = ax + Math.cos(d > 0 ? -1.2 : -1.94) * ar
+  const hy = ay + Math.sin(d > 0 ? -1.2 : -1.94) * ar
+  ctx.beginPath()
+  ctx.moveTo(hx + d * 8, hy + 1)
+  ctx.lineTo(hx - d * 3, hy - 7)
+  ctx.lineTo(hx - d * 3, hy + 7)
+  ctx.fill()
+}
+
+/** The numbers: winnings, spins left and the stars, the jackpot. */
 function drawRail() {
+  if (PORTRAIT) return drawHud()
   const g = geom()
-  const x = g.railX
-  const w = Math.min(RAIL_W, W - fit.safe.right - 24 - x)
-  ctx.textAlign = 'left'
+  const w = Math.min(g.railW, W - fit.safe.right - 30 - g.railX)
+  const cx = g.railX + w / 2
+  const top = g.top
+  const lx = cx - w * 0.26
+  const rx = cx + w * 0.26
+  ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  let y = g.y0 + 40
-  label('WINNINGS', x, y)
-  metal(fmt(shown.winnings), x, y + 62, serif, 80, w, CREAM_METAL)
+  metal('Lucky Hex', cx, top + 20, (px) => serif(px, true), 34, w, CREAM_METAL)
+  orn(cx, top + 60, w)
+  label('WINNINGS', cx, top + 98)
+  metal(fmt(shown.winnings), cx, top + 158, serif, 80, w, CREAM_METAL)
   // What this spin has paid so far, while it plays out.
   if (state.phase === 'anim' && shown.spin > 0) {
-    ctx.font = serif(26)
+    ctx.font = serif(24)
     ctx.fillStyle = GOLD
-    ctx.fillText(`+${fmt(shown.spin)}`, x, y + 120)
+    ctx.fillText(`+${fmt(shown.spin)}`, cx, top + 212)
   }
-  y += 150
-  rule(x, y, w)
-  y += 38
+  orn(cx, top + 240, w)
   if (hud.free) {
-    label('FREE SPINS', x, y, GOLD)
-    metal(`${hud.free.left}`, x, y + 62, serif, 80, 150, GOLD_METAL)
-    label('EVERY WIN', x + w - 140, y + 22, SOFT, 16)
-    metal(`×${hud.free.mult}`, x + w - 140, y + 66, serif, 54, 140, GOLD_METAL)
+    label('FREE SPINS', lx, top + 276, GOLD, 15)
+    metal(`${hud.free.left}`, lx, top + 330, serif, 64, w / 2 - 16, GOLD_METAL)
+    label('EVERY WIN', rx, top + 276, SOFT, 15)
+    metal(`×${hud.free.mult}`, rx, top + 332, serif, 52, w / 2 - 16, GOLD_METAL)
   } else {
-    label('SPINS LEFT', x, y)
-    metal(`${hud.spinsLeft}`, x, y + 62, serif, 80, 150, hud.spinsLeft <= 3 ? ['#ffe1d6', '#ff8a6a'] : CREAM_METAL)
-    label('FREE SPINS', x + w - 150, y + 22, SOFT, 16)
-    for (let i = 0; i < RULES.starsNeed; i++) drawStar(x + w - 130 + i * 50, y + 68, 20, i < hud.stars)
+    label('SPINS LEFT', lx, top + 276, SOFT, 15)
+    metal(`${hud.spinsLeft}`, lx, top + 330, serif, 64, w / 2 - 16, hud.spinsLeft <= 3 ? ['#ffe1d6', '#ff8a6a'] : CREAM_METAL)
+    label('FREE SPINS', rx, top + 276, SOFT, 15)
+    for (let i = 0; i < RULES.starsNeed; i++) drawStar(rx + (i - 1) * 46, top + 330, 19, i < hud.stars)
   }
-  y += 124
-  rule(x, y, w)
-  y += 38
-  label('JACKPOT', x, y)
-  metal(fmt(shown.jackpot), x, y + 46, serif, 50, w, GOLD_METAL)
+  orn(cx, top + 382, w)
+  label('JACKPOT', cx, top + 418, GOLD)
+  metal(fmt(shown.jackpot), cx, top + 466, serif, 54, w, GOLD_METAL)
+  drawHint(cx, top + 526, w, 20, 28)
+  drawDirButton()
+}
 
-  // Touch: which way a spin turns.
-  if (input.mode === 'touch') {
-    const db = dirButton()
-    ctx.fillStyle = 'rgba(3,20,15,0.6)'
-    ctx.fillRect(db.x, db.y, db.w, db.h)
-    ctx.strokeStyle = GOLD
-    ctx.lineWidth = 2
-    ctx.strokeRect(db.x + 1, db.y + 1, db.w - 2, db.h - 2)
-    ctx.font = sans(600, 24)
-    ctx.fillStyle = CREAM
-    ctx.fillText(state.touchDir > 0 ? 'Spins right  ↻' : 'Spins left  ↺', db.x + 18, db.y + 33)
+/** Upright: the same numbers above the board, the hint and the direction button below it. */
+function drawHud() {
+  const g = geom()
+  const top = g.top
+  const l = g.railX
+  const r = g.railX + g.railW
+  const cx = W / 2 + 14
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  label('WINNINGS', l, top + 20)
+  metal(fmt(shown.winnings), l, top + 100, serif, 100, g.railW - 100, CREAM_METAL)
+  if (state.phase === 'anim' && shown.spin > 0) {
+    ctx.textAlign = 'right'
+    ctx.font = serif(40)
+    ctx.fillStyle = GOLD
+    ctx.fillText(`+${fmt(shown.spin)}`, r, top + 112)
+    ctx.textAlign = 'left'
   }
-  // A one-time hint, under the jackpot.
-  if (toast) {
-    ctx.globalAlpha = Math.min(1, toast.t * 4, (toast.dur - toast.t) * 2)
-    ctx.font = sans(500, 20)
-    ctx.fillStyle = '#d9efe3'
-    wrapText(ctx, toast.text, x, y + 116, w, 28)
-    ctx.globalAlpha = 1
-  } else if (state.near.length && state.phase === 'idle' && state.screen === 'playing') {
-    // The dashed gem on the board always has its caption here.
-    const n = state.near.find((q) => q.seven) || state.near[0]
-    ctx.font = sans(500, 20)
-    ctx.fillStyle = '#d9efe3'
-    wrapText(ctx, `Dashed gem: make it ${GEM_NAMES[n.color]} to finish a ring of six${n.seven ? ' round the 7 and win the jackpot.' : `, which pays ${RULES.ringMult} times as much.`}`, x, y + 116, w, 28)
+  if (hud.free) {
+    label('FREE SPINS', l, top + 182, GOLD)
+    metal(`${hud.free.left}`, l, top + 240, serif, 64, 180, GOLD_METAL)
+    ctx.textAlign = 'center'
+    label('EVERY WIN', cx + 20, top + 182)
+    metal(`×${hud.free.mult}`, cx + 20, top + 240, serif, 60, 180, GOLD_METAL)
+  } else {
+    label('SPINS', l, top + 182)
+    metal(`${hud.spinsLeft}`, l, top + 240, serif, 64, 180, hud.spinsLeft <= 3 ? ['#ffe1d6', '#ff8a6a'] : CREAM_METAL)
+    ctx.textAlign = 'center'
+    label('FREE SPINS', cx, top + 182)
+    for (let i = 0; i < RULES.starsNeed; i++) drawStar(cx + (i - 1) * 62 - 4, top + 240, 24, i < hud.stars)
   }
+  ctx.textAlign = 'right'
+  label('JACKPOT', r + 3, top + 182, GOLD)
+  metal(fmt(shown.jackpot), r, top + 240, serif, 60, 250, GOLD_METAL)
+  drawHint(W / 2, g.y0 + g.bh + EDGE + 52, g.railW, 32, 40)
+  drawDirButton()
+}
+
+/** One brass plaque: a bevelled edge and a face, polished gold when it has the focus. */
+function plaque(r, on) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.fillRect(r.x, r.y + 6, r.w, r.h)
+  const edge = ctx.createLinearGradient(0, r.y, 0, r.y + r.h)
+  edge.addColorStop(0, on ? '#fff3c2' : '#8a6a26')
+  edge.addColorStop(1, on ? '#8a5a14' : '#3d2a08')
+  ctx.fillStyle = edge
+  ctx.fillRect(r.x, r.y, r.w, r.h)
+  const face = ctx.createLinearGradient(0, r.y + 3, 0, r.y + r.h - 3)
+  if (on) [[0, '#ffe08a'], [0.48, '#f2b632'], [0.52, '#d9982a'], [1, '#e8ad3a']].forEach(([o, c]) => face.addColorStop(o, c))
+  else [[0, '#0f4a37'], [1, '#06241b']].forEach(([o, c]) => face.addColorStop(o, c))
+  ctx.fillStyle = face
+  ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6)
+  ctx.strokeStyle = on ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.07)'
+  ctx.lineWidth = 1
+  ctx.strokeRect(r.x + 3.5, r.y + 3.5, r.w - 7, r.h - 7)
+}
+/** A menu as a column of plaques. menu.js does the input; this is only its look. */
+function plaques(menu) {
+  const px = PORTRAIT ? 32 : 22
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  menu.items.forEach((it, i) => {
+    const r = menu.rect(i)
+    const on = it === menu.selected
+    ctx.globalAlpha = it.disabled ? 0.4 : 1
+    plaque(r, on)
+    ctx.font = sans(600, px)
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${px * 0.12}px`
+    const text = it.label.toUpperCase()
+    const tw = ctx.measureText(text).width
+    ctx.fillStyle = on ? '#2a1a00' : CREAM
+    ctx.fillText(text, r.x + r.w / 2 + px * 0.06, r.y + r.h / 2 + 1)
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
+    if (on) for (const d of [-1, 1]) diamond(r.x + r.w / 2 + d * (tw / 2 + px * 0.8), r.y + r.h / 2, px * 0.2, '#6e4310')
+  })
+  ctx.restore()
 }
 
 function drawBanner() {
@@ -1010,14 +1241,77 @@ const HOW = [
   { title: 'JACKPOT', text: 'Six of a colour in a ring round a 7 wins the jackpot.', gems: [[0, 0, 0, 'seven'], ...[0, 1, 2, 3, 4, 5].map((i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * HEX_H, 2])] },
   { title: 'FREE SPINS', text: `Clear ${RULES.starsNeed} stars for free spins. Every win raises the multiplier.`, gems: [[0, 0, 4, 'star'], [2.4, 0, 1, 'star'], [4.8, 0, 3, 'star']] }
 ]
+const HOW_SHORT = [
+  'Spin three gems that meet. They turn until they match.',
+  'Three of a colour pay. Bigger clusters pay far more.',
+  'A cluster with a 7 pays seven times as much.',
+  'Six of a colour round a 7 wins the jackpot.',
+  `Clear ${RULES.starsNeed} stars for free spins.`
+]
+/** A card's picture: a few gems centred on (cx, cy), k game px per gem radius. */
+function drawHowGems(card, cx, cy, k) {
+  const xs = card.gems.map((q) => q[0])
+  const ys = card.gems.map((q) => q[1])
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2
+  const my = (Math.min(...ys) + Math.max(...ys)) / 2
+  const s = (SPR * k) / R
+  for (const [gx, gy, c, sym] of card.gems) ctx.drawImage(sprite({ c, s: sym || null }), cx + (gx - mx) * k - s / 2, cy + (gy - my) * k - s / 2, s, s)
+  if (!card.arrow) return
+  const ax = cx + (1 - mx) * k
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 4
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(ax, cy, 20, -1.9, 2.6)
+  ctx.stroke()
+  ctx.lineCap = 'butt'
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.moveTo(ax - 24, cy + 2)
+  ctx.lineTo(ax - 8, cy + 8)
+  ctx.lineTo(ax - 20, cy + 22)
+  ctx.fill()
+}
+function controlsLine() {
+  const m = input.mode
+  if (m === 'touch') return PORTRAIT ? 'Touch where gems meet and lift to spin. The button under the board flips the way.' : 'Touch where three gems meet, slide to choose, lift to spin. The Spins button turns it the other way.'
+  if (m === 'mouse') return 'Point where three gems meet. Click spins right, right-click spins left.'
+  return `${input.label('left')} ${input.label('right')} ${input.label('up')} ${input.label('down')} choose three gems   ·   ${input.label('a')} spin right   ·   ${input.label('b')} spin left   ·   ${input.label('menu')} pause`
+}
 function drawHowTo() {
   drawFelt()
   ctx.fillStyle = 'rgba(0,0,0,0.25)'
   ctx.fillRect(-40, -40, W + 80, H + 80)
-  const bw = Math.min(1168, W - fit.safe.left - fit.safe.right - 64)
-  const x0 = (W - bw) / 2
-  const top = fit.safe.top + 40
   ctx.textBaseline = 'middle'
+  if (PORTRAIT) {
+    const top = fit.safe.top + 24
+    const l = fit.safe.left + 24
+    const w = W - fit.safe.left - fit.safe.right - 48
+    ctx.textAlign = 'left'
+    metal('How to play', l, top + 46, (px) => serif(px, true), 76, w, CREAM_METAL)
+    HOW.forEach((card, i) => {
+      const y = top + 112 + i * 172
+      ctx.fillStyle = 'rgba(3,20,15,0.72)'
+      ctx.fillRect(l, y, w, 160)
+      ctx.strokeStyle = '#8a6a26'
+      ctx.lineWidth = 2
+      ctx.strokeRect(l + 1, y + 1, w - 2, 158)
+      drawHowGems(card, l + 90, y + 80, card.gems.length > 5 ? 19 : card.gems[2][0] > 4 ? 22 : 23)
+      ctx.textAlign = 'left'
+      label(card.title, l + 180, y + 34, GOLD)
+      ctx.font = sans(500, 32)
+      ctx.fillStyle = CREAM
+      wrapText(ctx, HOW_SHORT[i], l + 180, y + 80, w - 200, 40)
+    })
+    ctx.textAlign = 'center'
+    ctx.font = sans(500, 32)
+    ctx.fillStyle = SOFT
+    wrapText(ctx, controlsLine(), W / 2, top + 112 + HOW.length * 172 + 34, w, 40)
+    return plaques(howMenu)
+  }
+  const bw = Math.min(1140, W - fit.safe.left - fit.safe.right - 120)
+  const x0 = (W - bw) / 2
+  const top = fit.safe.top + 50
   ctx.textAlign = 'left'
   metal('How to play', x0, top + 34, (px) => serif(px, true), 58, bw * 0.6, CREAM_METAL)
   ctx.textAlign = 'right'
@@ -1027,8 +1321,8 @@ function drawHowTo() {
 
   const gap = 18
   const cw = (bw - gap * 4) / 5
-  const cy = top + 100
-  const ch = 410
+  const cy = top + 92
+  const ch = 404
   HOW.forEach((card, i) => {
     const x = x0 + i * (cw + gap)
     ctx.fillStyle = 'rgba(3,20,15,0.72)'
@@ -1036,56 +1330,27 @@ function drawHowTo() {
     ctx.strokeStyle = '#8a6a26'
     ctx.lineWidth = 2
     ctx.strokeRect(x + 1, cy + 1, cw - 2, ch - 2)
-    // The picture: a few gems, centred in the top of the card.
-    const k = 26
-    const xs = card.gems.map((q) => q[0])
-    const ys = card.gems.map((q) => q[1])
-    const mx = (Math.min(...xs) + Math.max(...xs)) / 2
-    const my = (Math.min(...ys) + Math.max(...ys)) / 2
-    const s = (SPR * k) / R
-    for (const [gx, gy, c, sym] of card.gems) ctx.drawImage(sprite({ c, s: sym || null }), x + cw / 2 + (gx - mx) * k - s / 2, cy + 100 + (gy - my) * k - s / 2, s, s)
-    if (card.arrow) {
-      const ax = x + cw / 2 + (1 - mx) * k
-      const ay = cy + 100
-      ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 4
-      ctx.lineCap = 'round'
-      ctx.beginPath()
-      ctx.arc(ax, ay, 20, -1.9, 2.6)
-      ctx.stroke()
-      ctx.lineCap = 'butt'
-      ctx.fillStyle = '#ffffff'
-      ctx.beginPath()
-      ctx.moveTo(ax - 24, ay + 2)
-      ctx.lineTo(ax - 8, ay + 8)
-      ctx.lineTo(ax - 20, ay + 22)
-      ctx.fill()
-    }
+    drawHowGems(card, x + cw / 2, cy + 100, 26)
     ctx.textAlign = 'center'
     label(card.title, x + cw / 2, cy + 204, GOLD, 22)
     ctx.font = sans(500, 19)
     ctx.fillStyle = CREAM
     wrapText(ctx, card.text, x + cw / 2, cy + 248, cw - 32, 27)
   })
-
   // The controls, for whatever is in the player's hands.
-  const m = input.mode
-  const line =
-    m === 'touch'
-      ? 'Touch where three gems meet, slide to choose, lift to spin. The Spins button turns it the other way.'
-      : m === 'mouse'
-        ? 'Point where three gems meet. Click spins right, right-click spins left.'
-        : `${input.label('left')} ${input.label('right')} ${input.label('up')} ${input.label('down')} choose three gems   ·   ${input.label('a')} spin right   ·   ${input.label('b')} spin left   ·   ${input.label('menu')} pause`
   ctx.textAlign = 'center'
   ctx.font = sans(500, 20)
   ctx.fillStyle = SOFT
-  ctx.fillText(line, W / 2, cy + ch + 44)
-  howMenu.draw(ctx, sans(600, 24))
+  ctx.fillText(controlsLine(), W / 2, cy + ch + 40)
+  plaques(howMenu)
 }
 
 // A ring of topaz round a lucky 7: the jackpot, and the game's picture.
 function drawRing(cx, cy, k) {
-  glowAt(cx, cy, 330 * k, 'rgba(242,182,50,0.22)')
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'
+  ctx.beginPath()
+  ctx.ellipse(cx, cy + R * k * 2.9, R * k * 2.3, R * k * 0.34, 0, 0, 7)
+  ctx.fill()
   const tiles = [{ c: 0, s: 'seven', x: 0, y: 0 }]
   for (let i = 0; i < 6; i++) tiles.push({ c: 2, s: null, x: Math.cos((Math.PI / 3) * i + Math.PI / 6) * 1.732, y: Math.sin((Math.PI / 3) * i + Math.PI / 6) * 1.732 })
   for (const t of tiles) {
@@ -1093,84 +1358,103 @@ function drawRing(cx, cy, k) {
     ctx.drawImage(sprite(t), cx + t.x * R * k - sz / 2, cy + t.y * R * k - sz / 2, sz, sz)
   }
 }
-function glowAt(x, y, r, color) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-  g.addColorStop(0, color)
-  g.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(x - r, y - r, r * 2, r * 2)
-}
-function centreRule(x, y, w) {
-  const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0)
-  g.addColorStop(0, 'rgba(242,182,50,0)')
-  g.addColorStop(0.5, 'rgba(242,182,50,0.8)')
-  g.addColorStop(1, 'rgba(242,182,50,0)')
-  ctx.fillStyle = g
-  ctx.fillRect(x - w / 2, y, w, 2)
-}
 
 function drawTitle() {
   drawFelt()
   const cx = W / 2
-  const top = fit.safe.top
-  drawRing(cx, top + 132, 0.6)
-  metal('Lucky Hex', cx, top + 304, (px) => serif(px, true), 124, W - 120, CREAM_METAL)
-  centreRule(cx, top + 378, 420)
-  ctx.font = sans(500, 24)
-  ctx.fillStyle = SOFT
-  ctx.fillText(`${RULES.spins} spins. Win as much as you can.`, cx, top + 412)
-  if (save.data.best) label(`BEST  ${fmt(save.data.best)}`, cx, top + 450, GOLD, 17)
-  titleMenu.place({ x: cx, y: top + 516 })
-  titleMenu.draw(ctx, sans(600, 24))
+  let top = fit.safe.top
+  const tag = `${RULES.spins} spins. Win as much as you can.`
+  if (PORTRAIT) {
+    top += Math.max(0, (fromBottom(titleMenu) - top - 780) / 2)
+    drawRing(cx, top + 220, 1.05)
+    metal('Lucky Hex', cx, top + 470, (px) => serif(px, true), 132, W - 60, CREAM_METAL)
+    orn(cx, top + 560, 520)
+    ctx.font = sans(500, 34)
+    ctx.fillStyle = SOFT
+    ctx.fillText(tag, cx, top + 614)
+    if (save.data.best) label(`BEST  ${fmt(save.data.best)}`, cx, top + 668, GOLD, 32, 0.2)
+  } else {
+    drawRing(cx, top + 128, 0.6)
+    metal('Lucky Hex', cx, top + 300, (px) => serif(px, true), 124, W - 120, CREAM_METAL)
+    orn(cx, top + 376, 480)
+    ctx.font = sans(500, 24)
+    ctx.fillStyle = SOFT
+    ctx.fillText(tag, cx, top + 410)
+    if (save.data.best) label(`BEST  ${fmt(save.data.best)}`, cx, top + 446, GOLD, 17)
+  }
+  plaques(titleMenu)
 }
 
 function drawResults() {
   const s = state.session
   drawFelt()
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'
-  ctx.fillRect(-40, -40, W + 80, H + 80)
   const cx = W / 2
-  const top = fit.safe.top
-  label('OUT OF SPINS', cx, top + 120, SOFT, 18)
-  metal(fmt(s.winnings), cx, top + 220, serif, 150, W - 160, GOLD_METAL)
-  centreRule(cx, top + 312, 420)
+  let top = fit.safe.top
+  if (PORTRAIT) top += Math.max(0, (fromBottom(overMenu) - top - 900) / 2)
   const best = state.newBest && s.winnings > 0
-  if (best) label('NEW BEST', cx, top + 350, GOLD, 20)
-  ctx.font = sans(500, 22)
-  ctx.fillStyle = SOFT
   const line = best ? (state.best ? `${fmt(s.winnings - state.best)} more than your last best.` : 'Your first winnings on the table.') : `Your best is ${fmt(save.data.best)}.`
-  ctx.fillText(line, cx, top + (best ? 386 : 360))
   const stats = [
-    ['BIGGEST PAYOUT', fmt(s.stats.bestSpin)],
-    ['BIGGEST CLUSTER', `${s.stats.bestCluster} gems`],
-    ['FREE SPIN ROUNDS', `${s.stats.freeRounds}`],
+    [PORTRAIT ? 'BEST PAYOUT' : 'BIGGEST PAYOUT', fmt(s.stats.bestSpin)],
+    [PORTRAIT ? 'BEST CLUSTER' : 'BIGGEST CLUSTER', `${s.stats.bestCluster} gems`],
+    [PORTRAIT ? 'FREE ROUNDS' : 'FREE SPIN ROUNDS', `${s.stats.freeRounds}`],
     ['JACKPOTS', `${s.stats.jackpots}`]
   ]
-  const gap = Math.min(250, (W - 120) / stats.length)
-  stats.forEach(([name, value], i) => {
-    const x = cx + (i - (stats.length - 1) / 2) * gap
-    label(name, x, top + 470, SOFT, 16)
-    metal(value, x, top + 512, serif, 40, gap - 20, CREAM_METAL)
-  })
-  overMenu.place({ x: cx, y: top + 630 })
-  overMenu.draw(ctx, sans(600, 24))
+  if (PORTRAIT) {
+    label('OUT OF SPINS', cx, top + 130, SOFT, 32, 0.2)
+    metal(fmt(s.winnings), cx, top + 250, serif, 150, W - 60, GOLD_METAL)
+    orn(cx, top + 352, 520)
+    if (best) label('NEW BEST', cx, top + 410, GOLD, 34, 0.2)
+    ctx.font = sans(500, 32)
+    ctx.fillStyle = SOFT
+    ctx.fillText(line, cx, top + (best ? 466 : 420))
+    stats.forEach(([name, value], i) => {
+      const x = cx + (i % 2 ? 170 : -170)
+      const y = top + 590 + Math.floor(i / 2) * 150
+      label(name, x, y)
+      metal(value, x, y + 58, serif, 54, 320, CREAM_METAL)
+    })
+  } else {
+    label('OUT OF SPINS', cx, top + 110, SOFT, 18)
+    metal(fmt(s.winnings), cx, top + 212, serif, 150, W - 200, GOLD_METAL)
+    orn(cx, top + 306, 480)
+    if (best) label('NEW BEST', cx, top + 346, GOLD, 20)
+    ctx.font = sans(500, 22)
+    ctx.fillStyle = SOFT
+    ctx.fillText(line, cx, top + (best ? 382 : 356))
+    const gap = Math.min(250, (W - 160) / stats.length)
+    stats.forEach(([name, value], i) => {
+      const x = cx + (i - (stats.length - 1) / 2) * gap
+      label(name, x, top + 466, SOFT, 16)
+      metal(value, x, top + 510, serif, 40, gap - 20, CREAM_METAL)
+    })
+  }
+  plaques(overMenu)
 }
 
 function drawPause() {
   const s = state.session
-  ctx.fillStyle = 'rgba(2,18,14,0.82)'
+  ctx.fillStyle = 'rgba(2,18,14,0.93)'
   ctx.fillRect(-40, -40, W + 80, H + 80)
   const cx = W / 2
   const top = fit.safe.top
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  metal('Paused', cx, top + 130, (px) => serif(px, true), 76, W - 120, CREAM_METAL)
-  centreRule(cx, top + 186, 360)
-  ctx.font = sans(500, 21)
-  ctx.fillStyle = SOFT
-  ctx.fillText(`Winnings ${fmt(s.winnings)}   ·   ${s.free ? `${s.free.left} free spins` : `${s.spinsLeft} spins`} left   ·   Best ${fmt(save.data.best)}`, cx, top + 222)
-  pauseMenu.place({ x: cx, y: top + 300 })
-  pauseMenu.draw(ctx, sans(600, 24))
+  const left = s.free ? `${s.free.left} free spins left` : `${s.spinsLeft} spins left`
+  if (PORTRAIT) {
+    metal('Paused', cx, top + 170, (px) => serif(px, true), 104, W - 60, CREAM_METAL)
+    orn(cx, top + 244, 480)
+    ctx.font = sans(500, 32)
+    ctx.fillStyle = SOFT
+    ctx.fillText(`Winnings ${fmt(s.winnings)}`, cx, top + 300)
+    ctx.fillText(save.data.best ? `${left}   ·   Best ${fmt(save.data.best)}` : left, cx, top + 346)
+  } else {
+    metal('Paused', cx, top + 124, (px) => serif(px, true), 76, W - 120, CREAM_METAL)
+    orn(cx, top + 182, 420)
+    ctx.font = sans(500, 21)
+    ctx.fillStyle = SOFT
+    ctx.fillText(`Winnings ${fmt(s.winnings)}   ·   ${left}${save.data.best ? `   ·   Best ${fmt(save.data.best)}` : ''}`, cx, top + 220)
+  }
+  plaques(pauseMenu)
 }
 
 function draw() {
@@ -1188,10 +1472,11 @@ function draw() {
     drawResults()
   } else {
     if (state.shake > 0) ctx.translate((Math.random() - 0.5) * 16 * state.shake, (Math.random() - 0.5) * 16 * state.shake)
-    drawFelt()
+    drawFelt('play')
     drawFrame()
     drawBoard()
-    drawRail()
+    // Upright, the pause title lands on the numbers: leave them out while paused.
+    if (!(PORTRAIT && state.screen === 'paused')) drawRail()
     drawBanner()
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255,240,180,${state.flash * 0.5})`

@@ -12,7 +12,7 @@
 | 2D or 3D, built with | 2D, canvas, the PushPlay runtime files, no packages |
 | Art style | "Emerald table" (owner picked it from four): green felt, a brass frame, cut gems, a serif for titles and numbers |
 | Players | Solo. Multiplayer is open for later (a shared daily board is the cheapest way in) |
-| Devices | Deck and PC first (1280×800, filling any screen); controller, keyboard, mouse, touch. A proper phone layout is the next step |
+| Devices | Deck, PC and TV (1280×800, filling any screen) and a phone held upright (720×1280); controller, keyboard, mouse, touch. Should earn Handheld, PC, TV and Phone |
 | Feel | Clever set-ups first, then a rush as the numbers rack up |
 | View | One fixed screen: the board on the left, a rail of three numbers on the right (owner picked layout B) |
 | Session | Twenty-five winning spins, about five minutes |
@@ -29,6 +29,7 @@
 - **Rotation** stays as in the original: a spin turns the three gems until they make a match (one or two thirds of a turn), and the player picks the direction. A spin that makes no match comes back round and costs nothing.
 - **Big combos must be earned.** In 0.1.0 "numbers went up too fast" and chains "always happened". Hence six colours, steep cluster pay and a slow chain multiplier.
 - **How to play** is a page of its own, opened from the title screen and from the pause menu.
+- **The look (0.4.0)**, picked from mock-ups: the *printed table* for the game screen, *brass plaques* for the menus and *numbers on top* for the phone. Show mock-ups again before changing any of the three.
 
 ## Fun targets
 
@@ -58,7 +59,8 @@ Balance, measured with a simulated player over 60 seeded sessions: always taking
 
 - **Title:** Play, How to play, Settings, and the best winnings.
 - **How to play:** five cards with pictures (Spin, Match, Lucky 7, Jackpot, Free spins) and the controls for the input in use. It is an overlay (`state.howto`), so `state.screen` stays `title` or `paused`.
-- **Playing:** the board in its brass frame; the rail shows Winnings, Spins left with the three stars (or Free spins and the multiplier), and the Jackpot. A one-line tip under them teaches each rule the first time it matters, then never again.
+- **Playing:** the board in its brass frame; the rail has no panels: a small wordmark, then Winnings, Spins left with the three stars (or Free spins and the multiplier) and the Jackpot, centred and split by diamond rules. A tip under them teaches each rule the first time it matters, then never again.
+- **On a phone held upright** (the page is taller than wide when it loads): Winnings, Spins, the stars and the Jackpot above the board, the tip under it, and the spin direction plaque at the bottom under the thumb. Menus sit at the bottom of the screen. On a tall phone the spare height goes above the numbers. The layout is chosen once per page load; turning the device on the title screen reloads the page, and turning it mid-game keeps the old layout until then.
 - **Paused:** Resume, Restart, How to play, Settings, Quit to title.
 - **Out of spins:** winnings, whether it is a new best, and four numbers from the session.
 
@@ -73,7 +75,7 @@ Balance, measured with a simulated player over 60 seeded sessions: always taking
 
 ## Art direction
 
-Deep green felt that falls away to the corners, a brass frame round a dark well, cut gems with six shaded facets, cream and gold lettering. Titles and numbers are Playfair Display 800 (italic for titles and the 7); labels and body are Rubik. Both are bundled in `fonts/` with their licences. Gold is kept for what pays: the jackpot, free spins, the focused button. The cover and hero show the jackpot ring: six topaz round a ruby 7.
+Deep green felt with a spotlight on the board that falls away to the corners, a thin gold line printed round the table with a flourish in each corner (wide screens only), a thin brass frame round a dark well, cut gems with six shaded facets and a soft shadow, cream and gold lettering. Nothing sits in a panel on the play screen. Menus are square brass plaques with letter-spaced capitals; the focused one is polished gold with a diamond each side (`plaques()` draws them, `menu.js` still does the input). Titles and numbers are Playfair Display 800 (italic for titles and the 7); labels and body are Rubik. Both are bundled in `fonts/` with their licences. Gold is kept for what pays: the jackpot, free spins, the focused button. The cover and hero show the jackpot ring: six topaz round a ruby 7.
 
 ## Audio
 
@@ -81,16 +83,19 @@ All synthesised through `audio.js`: a soft move tick, the spin, a rising note pe
 
 ## Accessibility
 
-Colour marks on the gems (Settings), reduced shake and flash honoured, every hint follows the input in use, no text under 15 px in an 800-tall space.
+Colour marks on the gems (Settings), reduced shake and flash honoured, every hint follows the input in use, no text under 15 px in an 800-tall space, or under 32 px in the phone layout.
 
 ## Known gaps
 
-- No phone layout yet (it plays by touch on a tablet-shaped screen).
+- No landscape phone layout: a phone on its side gets the wide layout, which is small in the hand.
+- Turning the device mid-game does not switch layout (see Screens).
+- The phone layout has only been run in an emulated 390×844 phone, not on a real one.
 - No game-page screenshots.
 - Not yet played by hand on a Deck or with a real controller since the rework.
 
 ## Changelog
 
+- 0.4.0: the printed-table look (linework on the felt, spotlight, gem shadows, no panels on the rail), brass plaque menus, and an upright phone layout with the numbers on top and the direction button under the thumb.
 - 0.3.1: a best saved by 0.2.0 or earlier (one per mode) no longer shows as "Best NaN"; old bests are dropped. The ring-one-short mark takes the ring's colour and has a caption on the rail.
 - 0.3.0: one simple game of twenty-five spins. Modes, credits, bets, paylines, nudges, holds, Wilds, BARs and bonus reels removed; the lucky 7, the jackpot ring and free spins stay. The emerald table look, the side rail, and How to play on the title screen and in the pause menu.
 - 0.2.0: after the owner's first playtest. Classic reworked into a planning game; High Roller gained bets and lines.
