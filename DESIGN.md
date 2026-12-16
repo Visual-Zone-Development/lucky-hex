@@ -67,6 +67,7 @@ The jackpot: the owner found it flat, "especially early game when you don't have
 - **How to play:** five cards with pictures (Spin, Match, Lucky 7, Jackpot, Free spins) and the controls for the input in use. It is an overlay (`state.howto`), so `state.screen` stays `title` or `paused`.
 - **Playing:** the board in its brass frame; the rail has no panels: a small wordmark, then Winnings, Spins left with the three stars (or Free spins and the multiplier) and the Jackpot, centred and split by diamond rules. A tip under them teaches each rule the first time it matters, then never again.
 - **On a phone held upright** (the page is taller than wide when it loads): Winnings, Spins, the stars and the Jackpot above the board, the tip under it, and the spin direction plaque at the bottom under the thumb. Menus sit at the bottom of the screen. On a tall phone the spare height goes above the numbers. The layout is chosen once per page load; turning the device on the title screen reloads the page, and turning it mid-game keeps the old layout until then.
+- **Running low on spins** (the owner asked for more of a warning, 0.7.1): at 5, 3 and 1 spins left a red plate on the board says so ("5 spins left", "3 spins left", "Last spin") with a low double knock, once each. From 5 the count turns amber; from 3 it is red and beats, its label turns red and the brass frame glows red; on the last one the label reads Last spin and everything beats faster. With reduced shake on, nothing beats. None of it shows during free or golden spins, which cost no spins.
 - **Jackpot:** a Jackpot banner announces the golden spins and "+5 spins"; while they run the table is tinted gold, the frame glows, and the rail reads Golden spins, ×7 and *Your jackpot*. When they end the board goes dark, the pot stands in the middle and pours into the winnings coin by coin (about four and a half seconds), counting down as the winnings count up.
 - **Paused:** Resume, Restart, How to play, Settings, Quit to title.
 - **Out of spins:** winnings, whether it is a new best, and four numbers from the session.
@@ -102,6 +103,7 @@ Colour marks on the gems (Settings), reduced shake and flash honoured, every hin
 
 ## Changelog
 
+- 0.7.1: a clear warning as spins run out: a callout at 5, 3 and the last spin, and a red, beating count and frame from 3.
 - 0.7.0: the jackpot wheel is gone. A jackpot starts the golden spins, stays on show while they run and pours into the winnings when they end.
 - 0.6.1: the cover and hero art redrawn on black to match the table.
 - 0.6.0: a black table on every screen in place of the emerald felt.

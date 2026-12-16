@@ -3,8 +3,9 @@
   "id": "lucky-hex",
   "name": "Lucky Hex",
   "description": "Spin three glossy gems at a time to match colours. You get twenty-five spins: build big clusters, work a lucky 7 into them for seven times the pay, ring a 7 for golden spins and the jackpot, and clear stars for free spins that keep paying. A hex puzzle with a slot machine's heart.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "whatsNew": {
+    "0.7.1": "You now get a clear warning as your spins run out: a call-out on the board at 5 spins, 3 spins and your last spin, and the spin count and the frame turn red and pulse for the last three.",
     "0.7.0": "The jackpot wheel is gone. Ring a 7 and you go straight into five golden spins where every win pays seven times as much, with your jackpot on show the whole time. When they end, the jackpot pours into your winnings.",
     "0.6.1": "The game's cover and banner now match its black table.",
     "0.6.0": "A new black table: the gems now sit on black, on every screen, so their colours stand out more.",

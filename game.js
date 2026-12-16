@@ -75,6 +75,7 @@ const GOLD_HI = '#fff3c2'
 const CREAM = '#fffdf2'
 const SOFT = '#cfc8b4' // labels on the table
 const DIM = '#7d776a'
+const WARN = '#ff7a5c' // running out of spins
 const WELL = '#050506'
 const CREAM_METAL = [CREAM, '#f3e6c0']
 const GOLD_METAL = [GOLD_HI, GOLD]
@@ -109,6 +110,7 @@ let particles = []
 let holdPot = null // the jackpot to show while the session's own has already started again
 let banner = null // { title, sub, t, dur, big, count }
 let toast = null // { text, t, dur }
+let warnedAt = null // the spins-left count the last warning was for
 const debug = new URLSearchParams(location.search).has('debug')
 window.__game = { state, TUNING, save, settings, fit, rebuildView: () => rebuildView(), get howMenu() { return howMenu }, get session() { return state.session }, get titleMenu() { return titleMenu }, get pauseMenu() { return pauseMenu }, get pauseButton() { return pauseButton() } }
 
@@ -258,6 +260,8 @@ const sfx = {
   free: () => [0, 7, 12, 7, 12, 19].forEach((n, k) => audio.tone({ freq: note(n + 12), dur: 0.14, type: 'triangle', gain: 0.14, delay: k * 0.1 })),
   end: () => [7, 4, 0, -5].forEach((n, k) => audio.tone({ freq: note(n - 12), dur: 0.3, type: 'sawtooth', gain: 0.09, delay: k * 0.18 })),
   // A ring one gem short: the reels slow, two notes that don't resolve.
+  // Running out of spins: a low double knock, more urgent on the last one.
+  low: (last) => [0, 1, ...(last ? [2] : [])].forEach((k) => audio.tone({ freq: last ? 196 : 233, dur: 0.16, type: 'triangle', gain: 0.16, delay: k * 0.2 })),
   near: () => [11, 10].forEach((n, k) => audio.tone({ freq: note(n), dur: 0.34, type: 'sine', gain: 0.12, delay: 0.1 + k * 0.3 }))
 }
 // A lounge loop on the music bus: a walking bass with off-beat stabs. Free spins double its pace.
@@ -404,6 +408,7 @@ function startSession() {
   particles = []
   banner = null
   toast = null
+  warnedAt = null
   anim = null
   Object.assign(state, { screen: 'playing', howto: false, phase: 'idle', near: nearMisses(state.session.board), shake: 0, flash: 0, newBest: false, cursor: Math.floor(JUNCTIONS.length / 2) })
   const pad = input.mode === 'gamepad' || input.mode === 'keyboard'
@@ -432,6 +437,17 @@ input.onPause(() => {
 })
 
 /** A one-time hint, shown the first time something appears. */
+/** Spins are running out: only the paid ones count, so not during free or golden spins. */
+const lowSpins = () => (!hud.free && !hud.golden && hud.spinsLeft > 0 && hud.spinsLeft <= 5 ? hud.spinsLeft : 0)
+/** Say so on the board at 5, 3 and 1, once each. */
+function warnLow() {
+  const n = lowSpins()
+  if (![5, 3, 1].includes(n) || n === warnedAt) return
+  warnedAt = n
+  const g = geom()
+  popups.push({ x: g.x0 + g.bw / 2, y: g.y0 + g.bh * 0.3, text: n === 1 ? 'LAST SPIN' : `${n} SPINS LEFT`, tag: '', t: 0, dur: n === 1 ? 2.6 : 2, size: n === 1 ? 64 : 52, warn: true })
+  sfx.low(n === 1)
+}
 function tip(id, text) {
   if (save.data.seen[id]) return
   save.data.seen[id] = 1
@@ -541,6 +557,7 @@ function nextStep() {
         sfx.tier(i)
         if (!settings.data.reducedShake) state.flash = 0.25 + i * 0.12
       } else anim.dur = 0.12
+      warnLow()
       if (st.retrigger) popups.push({ x: g.x0 + g.bw / 2, y: g.y0 + g.bh / 2, text: `+${st.retrigger} FREE SPIN${st.retrigger > 1 ? 'S' : ''}`, tag: '', t: 0, dur: 1.2, size: 40, gold: true })
       break
     }
@@ -571,6 +588,7 @@ function nextStep() {
       banner = { title: 'FREE SPINS WON', sub: fmt(st.total), t: 0, dur: 2.3, big: true, count: st.total }
       anim.dur = 2.3
       hud = snapshot()
+      warnLow()
       sfx.tier(2)
       break
     case 'end':
@@ -645,7 +663,7 @@ function tickAnim(dt) {
       holdPot = d.pot - due
       if (Math.random() < 0.6) sfx.coin(Math.random() * 8)
     }
-    if (k >= 1) (hud = snapshot()), (holdPot = null), (shown.jackpot = state.session.jackpot)
+    if (k >= 1) (hud = snapshot()), (holdPot = null), (shown.jackpot = state.session.jackpot), warnLow()
   }
   if (k >= 1) nextStep()
 }
@@ -915,6 +933,12 @@ function drawFrame() {
     ctx.lineWidth = 4
     ctx.strokeRect(x + 2, y + 2, w - 4, h - 4)
   }
+  else if (lowSpins() && lowSpins() <= 3 && state.screen !== 'title') {
+    // The last three spins: the brass glows red.
+    ctx.strokeStyle = `rgba(255,110,80,${settings.data.reducedShake ? 0.8 : 0.5 + 0.4 * Math.sin(state.time * (lowSpins() === 1 ? 9 : 5))})`
+    ctx.lineWidth = 4
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4)
+  }
   ctx.fillStyle = WELL
   ctx.fillRect(x + FRAME, y + FRAME, w - FRAME * 2, h - FRAME * 2)
   // The well is shaded at its top edge, as if recessed.
@@ -1037,9 +1061,19 @@ function drawBoard() {
     ctx.lineJoin = 'round'
     ctx.lineWidth = 8
     ctx.strokeStyle = '#000000'
-    const y = q.y - k * 46
+    const y = q.warn ? q.y : q.y - k * 46
+    if (q.warn) {
+      // A warning stays put on a dark plate, so it reads over the gems.
+      const tw = ctx.measureText(q.text).width + 70
+      const th = q.size * 1.7
+      ctx.fillStyle = 'rgba(0,0,0,0.88)'
+      ctx.fillRect(q.x - tw / 2, y - th / 2, tw, th)
+      ctx.fillStyle = WARN
+      ctx.fillRect(q.x - tw / 2, y - th / 2, tw, 3)
+      ctx.fillRect(q.x - tw / 2, y + th / 2 - 3, tw, 3)
+    }
     ctx.strokeText(q.text, q.x, y)
-    ctx.fillStyle = q.gold ? GOLD : CREAM
+    ctx.fillStyle = q.warn ? WARN : q.gold ? GOLD : CREAM
     ctx.fillText(q.text, q.x, y)
     if (q.tag) {
       ctx.font = sans(600, 19)
@@ -1113,6 +1147,18 @@ function drawDirButton() {
 }
 
 /** The numbers: winnings, spins left and the stars, the jackpot. */
+/** The spins left: amber from five, red and beating from three. */
+function spinsLeftNumber(x, y, maxW) {
+  const n = lowSpins()
+  const beat = n && n <= 3 && !settings.data.reducedShake ? 1 + 0.09 * Math.max(0, Math.sin(state.time * (n === 1 ? 9 : 5))) : 1
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(beat, beat)
+  metal(`${hud.spinsLeft}`, 0, 0, serif, 64, maxW, n && n <= 3 ? ['#ffe1d6', WARN] : n ? ['#fff0c4', '#ffb347'] : CREAM_METAL)
+  ctx.restore()
+}
+const spinsLeftLabel = (plain) => (lowSpins() === 1 ? 'LAST SPIN' : plain)
+const spinsLeftColor = () => (lowSpins() && lowSpins() <= 3 ? WARN : SOFT)
 function drawRail() {
   if (PORTRAIT) return drawHud()
   const g = geom()
@@ -1141,8 +1187,8 @@ function drawRail() {
     label('EVERY WIN', rx, top + 276, SOFT, 15)
     metal(`×${run.mult}`, rx, top + 332, serif, 52, w / 2 - 16, GOLD_METAL)
   } else {
-    label('SPINS LEFT', lx, top + 276, SOFT, 15)
-    metal(`${hud.spinsLeft}`, lx, top + 330, serif, 64, w / 2 - 16, hud.spinsLeft <= 3 ? ['#ffe1d6', '#ff8a6a'] : CREAM_METAL)
+    label(spinsLeftLabel('SPINS LEFT'), lx, top + 276, spinsLeftColor(), 15)
+    spinsLeftNumber(lx, top + 330, w / 2 - 16)
     label('FREE SPINS', rx, top + 276, SOFT, 15)
     for (let i = 0; i < RULES.starsNeed; i++) drawStar(rx + (i - 1) * 46, top + 330, 19, i < hud.stars)
   }
@@ -1179,8 +1225,8 @@ function drawHud() {
     label('EVERY WIN', cx + 20, top + 182)
     metal(`×${run.mult}`, cx + 20, top + 240, serif, 60, 180, GOLD_METAL)
   } else {
-    label('SPINS', l, top + 182)
-    metal(`${hud.spinsLeft}`, l, top + 240, serif, 64, 180, hud.spinsLeft <= 3 ? ['#ffe1d6', '#ff8a6a'] : CREAM_METAL)
+    label(spinsLeftLabel('SPINS'), l, top + 182, spinsLeftColor())
+    spinsLeftNumber(l, top + 240, 180)
     ctx.textAlign = 'center'
     label('FREE SPINS', cx, top + 182)
     for (let i = 0; i < RULES.starsNeed; i++) drawStar(cx + (i - 1) * 62 - 4, top + 240, 24, i < hud.stars)
